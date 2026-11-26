@@ -18,6 +18,9 @@ DATEI_VORLAGEN = os.path.join(BASE_DIR, "vorlagen.txt")
 DATEI_FAECHER = os.path.join(BASE_DIR, "faecher.txt")
 DATEI_EVENTS = os.path.join(BASE_DIR, "events.txt")
 DATEI_EVENT_LOGS = os.path.join(BASE_DIR, "event_logs.csv")
+DATEI_TODOS = os.path.join(BASE_DIR, "todos.json")
+DATEI_TODOS_ERLEDIGT = os.path.join(BASE_DIR, "todos_erledigt.json")
+DATEI_TODO_TAGS = os.path.join(BASE_DIR, "todo_tags.txt")
 
 def init_projekt():
     # 1. Prüfen und Erstellen des Hauptordners, falls er nicht existiert
@@ -27,7 +30,7 @@ def init_projekt():
     # 2. Standard-Textdateien mit Startwerten füllen, falls sie neu sind
     standard_aktivitaeten = "Productivity\nBreak\nLunch\n"
     standard_vorlagen = "Deep Work\nCoding Session\nExam Prep\n"
-    standard_faecher = "vocabulary\nBiology\Materials\nFEA"
+    standard_faecher = "vocabulary\nBiology\nMaterials\nFEA"
     standard_events = "Cofein\nstretch\nWalk\n"
 
     dateien_standards = [

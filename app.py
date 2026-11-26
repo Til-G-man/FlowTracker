@@ -6,6 +6,9 @@ import config_manager as cm
 import utils
 import analytics
 import eye_tracker
+import todo_manager as tm
+from sperr_melder import SperrMelder
+from todo_ui import TodoUIMixin
 
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
@@ -27,15 +30,32 @@ GESCHUETZTE_AKTIVITAETEN = ["Productivity", "Break", "Lunch"]
 AKTUELLE_VERSION = "v1.0.0"
 GITHUB_REPO = "DEIN_GITHUB_USER/DEIN_REPO_NAME"
 
-class FlowTrackerApp:
+# Farben für das Taskleisten-Icon
+ICON_FARBE_PRODUKTIV = "#1E6FD9"  # blau
+ICON_FARBE_PAUSE = "#2EAA4A"      # grün
+ICON_FARBE_ALARM = "#E02424"      # rot (Pausenerinnerung)
+ICON_FARBE_NEUTRAL = "#7A7A7A"    # grau (keine Session / andere Aktivität)
+PAUSEN_AKTIVITAETEN = ["break", "lunch"]
+
+try:
+    # Sorgt dafür, dass Windows die App in der Taskleiste als eigene App mit eigenem Icon zeigt
+    import ctypes
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FlowTracker.App")
+except Exception:
+    pass
+
+class FlowTrackerApp(TodoUIMixin):
     def __init__(self, root):
         self.root = root
         self.root.title("Flow Tracker")
         
-        window_width, window_height = 550, 840
+        # Fenster oben bündig und nur so hoch wie die freie Bildschirmfläche (ohne Taskleiste)
         self.root.update_idletasks()
-        x = (self.root.winfo_screenwidth() // 2) - (window_width // 2)
-        self.root.geometry(f"{window_width}x{window_height}+{x}+20")
+        links, oben, breite, hoehe = self._arbeitsbereich()
+        window_width = 550
+        window_height = min(840, hoehe - 40)  # ca. 40 px für die Titelleiste
+        x = links + (breite - window_width) // 2
+        self.root.geometry(f"{window_width}x{window_height}+{x}+{oben}")
         
         cm.init_projekt()
         self.einstellungen = cm.lade_einstellungen()
@@ -59,7 +79,17 @@ class FlowTrackerApp:
         self.timer_laeuft = False
         self.erinnerung_gesendet = False
         self.fenster_zeiten = {}
-        self.letztes_fach = ""  # <--- NEU: Speichert das zuletzt gewählte Fach
+        self.letztes_fach = ""
+        
+        # Sperr-Status Variablen
+        self.ist_gesperrt = False
+        self.lock_zeitpunkt = 0
+        self.ausstehende_phase = None  # Phase, die beim Sperren unterbrochen wurde
+        self.letzter_check_zeit = 0          # Zeitpunkt der letzten Sperr-Prüfung
+        self.zuletzt_entsperrt_gesehen = 0   # Letzter Zeitpunkt, an dem der Laptop sicher entsperrt war
+        self.dialog_offen = False
+        self.sperr_melder = SperrMelder()     # Windows meldet Sperren/Entsperren direkt
+        self._wartende_sperr_ereignisse = []  # Ereignisse, die während eines offenen Dialogs kamen
         
         self.kb_listener = None
         self.last_key_time = 0
@@ -79,6 +109,8 @@ class FlowTrackerApp:
         self.kommentar_frame = tk.Frame(self.root)
         self.haupt_frame = tk.Frame(self.root)
         self.analysis_frame = tk.Frame(self.root)
+        self.todo_frame = tk.Frame(self.root)
+        self.aktives_todo_id = None  # Todo, an dem gerade im Fokus gearbeitet wird
         
         self.current_subject_details = {}
         
@@ -86,12 +118,321 @@ class FlowTrackerApp:
         self.erstelle_settings_ui()
         self.erstelle_kommentar_ui()
         self.erstelle_analysis_ui()
+        self.erstelle_todo_seite()
         
         self.zeige_frame(self.home_frame)
         self.root.protocol("WM_DELETE_WINDOW", self.beim_schliessen)
 
+        # Taskleisten-Icon
+        self.icons = {
+            name: self._erstelle_quadrat_icon(farbe)
+            for name, farbe in [("produktiv", ICON_FARBE_PRODUKTIV), ("pause", ICON_FARBE_PAUSE),
+                                ("alarm", ICON_FARBE_ALARM), ("neutral", ICON_FARBE_NEUTRAL)]
+        }
+        self.blinkt = False
+        self.blink_an = False
+        self.aktualisiere_icon()
+        
+        # Startet den kontinuierlichen Hintergrund-Check für Bildschirmsperren
+        self.ueberprufe_bildschirmsperre_loop()
+
+    def _arbeitsbereich(self):
+        """Freie Bildschirmfläche ohne Taskleiste: (links, oben, breite, hoehe)."""
+        try:
+            import ctypes
+            from ctypes import wintypes
+            rect = wintypes.RECT()
+            if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):  # SPI_GETWORKAREA
+                return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
+        except Exception:
+            pass
+        return 0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight() - 60
+
+    def _pruefe_bildschirmsperre(self):
+        try:
+            import ctypes
+            h_desktop = ctypes.windll.user32.OpenInputDesktop(0, False, 0x0100)
+            if h_desktop == 0:
+                return True
+            else:
+                ctypes.windll.user32.CloseDesktop(h_desktop)
+                return False
+        except Exception:
+            return False
+
+    # Ab dieser Lücke (Sekunden) zwischen zwei Prüfungen gehen wir davon aus,
+    # dass der Laptop im Standby war (dann lief die App nicht weiter).
+    STANDBY_LUECKE_SEK = 15
+
+    def _sperr_log(self, text):
+        """Kleines Protokoll (FlowTrackerData/sperr_log.txt), um Probleme mit der Sperr-Erkennung zu finden."""
+        try:
+            with open(os.path.join(cm.BASE_DIR, "sperr_log.txt"), "a", encoding="utf-8") as f:
+                f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}  {text}\n")
+        except Exception:
+            pass
+
+    def _ist_gesperrt_jetzt(self):
+        # Windows-Benachrichtigung ist zuverlässig; die Abfrage nur als Reserve
+        if self.sperr_melder.aktiv:
+            return self.sperr_melder.gesperrt
+        return self._pruefe_bildschirmsperre()
+
+    def ueberprufe_bildschirmsperre_loop(self):
+        jetzt = time.time()
+        luecke = jetzt - self.letzter_check_zeit if self.letzter_check_zeit else 0
+        try:
+            if not getattr(self, "_sperr_melder_geloggt", False) and (self.sperr_melder.aktiv or self.sperr_melder.fehler or luecke):
+                self._sperr_melder_geloggt = True
+                self._sperr_log("Start: Windows-Benachrichtigung " + ("aktiv" if self.sperr_melder.aktiv
+                                else f"NICHT aktiv ({self.sperr_melder.fehler or 'kein Windows'}) -> Abfrage-Modus"))
+
+            session_aktiv = self.timer_laeuft and self.aktuelle_aktivitaet
+            ereignisse = self._wartende_sperr_ereignisse + self.sperr_melder.abholen()
+            self._wartende_sperr_ereignisse = []
+
+            if self.dialog_offen:
+                # Während ein Dialog offen ist, nichts umschalten – Ereignisse aufheben
+                self._wartende_sperr_ereignisse = ereignisse
+                if not self._ist_gesperrt_jetzt():
+                    self.zuletzt_entsperrt_gesehen = jetzt
+
+            elif ereignisse:
+                # 1) Direkte Meldungen von Windows, in der richtigen Reihenfolge
+                for art, zeitpunkt in ereignisse:
+                    self._sperr_log(f"Windows meldet: {art} ({datetime.fromtimestamp(zeitpunkt):%H:%M:%S})")
+                    if art == "lock":
+                        if self.timer_laeuft and self.aktuelle_aktivitaet and not self.ist_gesperrt:
+                            # Falls die App eingefroren war, gilt der letzte sicher entsperrte Moment
+                            sperrzeit = zeitpunkt
+                            if self.zuletzt_entsperrt_gesehen:
+                                sperrzeit = min(sperrzeit, self.zuletzt_entsperrt_gesehen + 2)
+                            self.bei_sperre(max(sperrzeit, self.aktivitaet_startzeit))
+                            self._sperr_log(f"  -> Sperrzeit {datetime.fromtimestamp(self.lock_zeitpunkt):%H:%M:%S}, jetzt: {self.aktuelle_aktivitaet}")
+                    elif art == "unlock" and self.ist_gesperrt:
+                        self.bei_entsperren()
+                if not self._ist_gesperrt_jetzt():
+                    self.zuletzt_entsperrt_gesehen = time.time()
+
+            elif self._ist_gesperrt_jetzt():
+                # 2) Reserve: Abfrage erkennt Sperre
+                if session_aktiv and not self.ist_gesperrt:
+                    self.bei_sperre(self._geschaetzte_sperrzeit(jetzt))
+                    self._sperr_log(f"Sperre per Abfrage erkannt, Sperrzeit {datetime.fromtimestamp(self.lock_zeitpunkt):%H:%M:%S}")
+            else:
+                if session_aktiv and not self.ist_gesperrt and luecke > self.STANDBY_LUECKE_SEK:
+                    # Laptop war im Standby und wurde direkt wieder entsperrt
+                    # (z. B. Windows Hello), bevor die App die Sperre sehen konnte.
+                    self.bei_sperre(self._geschaetzte_sperrzeit(jetzt))
+                    self._sperr_log(f"Standby-Lücke von {luecke:.0f}s erkannt, Sperrzeit {datetime.fromtimestamp(self.lock_zeitpunkt):%H:%M:%S}")
+                if self.ist_gesperrt:
+                    self.bei_entsperren()
+                    self._sperr_log("Entsperrt (Abfrage)")
+                self.zuletzt_entsperrt_gesehen = time.time()
+        except Exception as e:
+            print(f"Fehler im Sperr-Check: {e}")
+            self._sperr_log(f"Fehler im Sperr-Check: {e}")
+
+        # time.time() erneut, damit ein offener Dialog nicht als Standby-Lücke zählt
+        self.letzter_check_zeit = time.time()
+        self.root.after(1000, self.ueberprufe_bildschirmsperre_loop)
+
+    def _geschaetzte_sperrzeit(self, jetzt):
+        sperrzeit = self.zuletzt_entsperrt_gesehen or jetzt
+        return max(min(sperrzeit, jetzt), self.aktivitaet_startzeit)
+
+    def _break_name(self):
+        """Liefert den Namen der Break-Aktivität aus der Aktivitätenliste."""
+        for akt in utils.lese_textdatei(cm.DATEI_AKT_LISTE):
+            if akt.strip().lower() == "break":
+                return akt
+        return "Break"
+
+    def _erstelle_snapshot(self, endzeit):
+        """Hält alle Daten der aktuellen Aktivität bis zum Zeitpunkt 'endzeit' fest."""
+        return {
+            "aktivitaet": self.aktuelle_aktivitaet,
+            "todo_id": self.aktives_todo_id,
+            "todo_text": self._todo_text(self.aktives_todo_id),
+            "dauer": max(round((endzeit - self.aktivitaet_startzeit) / 60, 2), 0),
+            "endzeit": datetime.fromtimestamp(endzeit),
+            "fenster_zeiten": dict(self.fenster_zeiten),
+            "keystroke_count": self.keystroke_count,
+            "typing_pauses": self.typing_pauses,
+            "kb_intervals": list(self.kb_intervals),
+            "click_count": self.click_count,
+            "scroll_count": self.scroll_count,
+            "mouse_move_count": self.mouse_move_count,
+        }
+
+    def _todo_text(self, todo_id):
+        if not todo_id:
+            return ""
+        todo = tm.hole_todo(todo_id)
+        return todo["text"] if todo else ""
+
+    def _schliesse_phase_ab(self, snap, nachfragen=True, info_text=None):
+        """Fragt bei Productivity nach Score (und Subject), schreibt die CSVs und bucht die Zeit aufs Todo."""
+        score, fach = "", ""
+        if nachfragen and snap["aktivitaet"] and "productivity" in snap["aktivitaet"].lower():
+            details = self.abfrage_lern_details(info_text=info_text, fest_fach=snap.get("todo_text") or None)
+            score, fach = details["score"], details["fach"]
+        elif snap.get("todo_text"):
+            fach = snap["todo_text"]
+        self._schreibe_snapshot(snap, score, fach)
+        if snap.get("todo_id"):
+            tm.addiere_zeit(snap["todo_id"], snap["dauer"])
+
+    def _schreibe_snapshot(self, snap, score="", fach=""):
+        """Schreibt eine abgeschlossene Aktivität in die CSV-Dateien."""
+        akt = snap["aktivitaet"]
+        zeit_str = snap["endzeit"].strftime("%Y-%m-%d %H:%M:%S")
+
+        with open(cm.DATEI_AKTIVITAETEN, "a", newline="", encoding="utf-8") as f:
+            csv.writer(f).writerow([self.session_id, akt, snap["endzeit"].strftime("%H:%M:%S"), snap["dauer"], score, fach])
+
+        if self.einstellungen.get("aktivitaetentracker", True):
+            with open(cm.DATEI_FENSTER, "a", newline="", encoding="utf-8") as f:
+                writer = csv.writer(f)
+                for (p, t), s in snap["fenster_zeiten"].items():
+                    writer.writerow([self.session_id, akt, p, t, s])
+
+        if self.einstellungen.get("tastatur_tracker", False) and snap["keystroke_count"] > 0:
+            iv = snap["kb_intervals"]
+            avg_interval = sum(iv) / len(iv) if iv else 0
+            tastatur_datei = os.path.join(cm.BASE_DIR, "tastatur_stats.csv")
+            with open(tastatur_datei, "a", newline="", encoding="utf-8") as f:
+                csv.writer(f).writerow([self.session_id, akt, snap["keystroke_count"], snap["typing_pauses"], round(avg_interval, 3), zeit_str])
+
+        if self.einstellungen.get("mousetracker", False) and (snap["click_count"] > 0 or snap["scroll_count"] > 0 or snap["mouse_move_count"] > 0):
+            maus_datei = os.path.join(cm.BASE_DIR, "maus_stats.csv")
+            with open(maus_datei, "a", newline="", encoding="utf-8") as f:
+                csv.writer(f).writerow([self.session_id, akt, snap["click_count"], snap["scroll_count"], snap["mouse_move_count"], zeit_str])
+
+    def _setze_zaehler_zurueck(self):
+        self.fenster_zeiten = {}
+        self.keystroke_count = 0
+        self.typing_pauses = 0
+        self.kb_intervals = []
+        self.click_count = 0
+        self.scroll_count = 0
+        self.mouse_move_count = 0
+
+    def bei_sperre(self, sperrzeit=None):
+        """Laptop wurde gesperrt: aktuelle Phase einfrieren und automatisch auf Break wechseln."""
+        self.ist_gesperrt = True
+        self.lock_zeitpunkt = sperrzeit or time.time()
+        self.stoppe_keyboard_listener()
+        self.stoppe_mouse_listener()
+        self.stoppe_eye_tracker()
+
+        # Nur aus Productivity (Fokus) wird automatisch auf Break gewechselt.
+        # Lunch, Break und alle anderen Aktivitäten laufen beim Sperren einfach weiter.
+        if "productivity" not in self.aktuelle_aktivitaet.lower():
+            return
+        break_name = self._break_name()
+
+        # Phase bis zum Sperrzeitpunkt merken, Abfrage kommt beim Entsperren
+        self.ausstehende_phase = self._erstelle_snapshot(self.lock_zeitpunkt)
+        self.aktives_todo_id = None
+
+        # Auf Break umschalten, Timer läuft weiter
+        self.aktuelle_aktivitaet = break_name
+        self.aktivitaet_startzeit = self.lock_zeitpunkt
+        self.erinnerung_gesendet = False
+        self._setze_zaehler_zurueck()
+        if hasattr(self, 'lbl_status') and self.lbl_status.winfo_exists():
+            self.lbl_status.config(text=f"Current: {break_name} (Screen Locked)")
+        self.stoppe_pausen_alarm()
+        if hasattr(self, 'lbl_msg') and self.lbl_msg.winfo_exists():
+            self.lbl_msg.config(text="")
+
+    def bei_entsperren(self):
+        """Laptop wurde entsperrt: nach der letzten Phase fragen, Break läuft weiter."""
+        self.ist_gesperrt = False
+        if hasattr(self, 'lbl_status') and self.lbl_status.winfo_exists() and self.aktuelle_aktivitaet:
+            self.lbl_status.config(text=f"Current: {self.aktuelle_aktivitaet}")
+
+        if self.ausstehende_phase:
+            self.verarbeite_gesperrte_phase()
+
+        if self.timer_laeuft and self.aktuelle_aktivitaet:
+            self.starte_keyboard_listener()
+            self.starte_mouse_listener()
+            self.starte_eye_tracker()
+
+    def verarbeite_gesperrte_phase(self, nachfragen=True):
+        """Speichert die beim Sperren unterbrochene Phase (ggf. mit Abfrage von Score/Fach)."""
+        snap = self.ausstehende_phase
+        self.ausstehende_phase = None
+        if not snap:
+            return
+
+        info = None
+        if nachfragen and "productivity" in snap["aktivitaet"].lower():
+            # Fenster nach vorne holen, damit die Abfrage sichtbar ist
+            try:
+                self.root.deiconify()
+                self.root.lift()
+                self.root.focus_force()
+            except Exception:
+                pass
+            phase = snap["aktivitaet"] + (f" ({snap['todo_text']})" if snap.get("todo_text") else "")
+            info = (f"Welcome back! Your last {phase} phase lasted "
+                    f"{snap['dauer']:.1f} min (until {snap['endzeit'].strftime('%H:%M')}).\n"
+                    f"You are now on Break.")
+        self._schliesse_phase_ab(snap, nachfragen=nachfragen, info_text=info)
+        self._todos_geaendert()
+
+    # ---------- Taskleisten-Icon ----------
+
+    def _erstelle_quadrat_icon(self, farbe, groesse=32, rand=2):
+        img = tk.PhotoImage(width=groesse, height=groesse)
+        img.put(farbe, to=(rand, rand, groesse - rand, groesse - rand))
+        return img
+
+    def _setze_icon(self, name):
+        try:
+            self.root.iconphoto(True, self.icons[name])
+        except Exception:
+            pass
+
+    def _icon_fuer_aktivitaet(self):
+        akt = (self.aktuelle_aktivitaet or "").strip().lower()
+        if not akt:
+            return "neutral"
+        if "productivity" in akt:
+            return "produktiv"
+        if akt in PAUSEN_AKTIVITAETEN:
+            return "pause"
+        return "neutral"
+
+    def aktualisiere_icon(self):
+        """Setzt das Icon passend zur aktuellen Aktivität (außer während der Pausen-Alarm blinkt)."""
+        if not self.blinkt:
+            self._setze_icon(self._icon_fuer_aktivitaet())
+
+    def starte_pausen_alarm(self):
+        """Icon blinkt rot, bis die Aktivität gewechselt wird."""
+        if self.blinkt:
+            return
+        self.blinkt = True
+        self.blink_an = False
+        self._blink_schritt()
+
+    def _blink_schritt(self):
+        if not self.blinkt:
+            return
+        self.blink_an = not self.blink_an
+        self._setze_icon("alarm" if self.blink_an else self._icon_fuer_aktivitaet())
+        self.root.after(600, self._blink_schritt)
+
+    def stoppe_pausen_alarm(self):
+        self.blinkt = False
+        self.aktualisiere_icon()
+
     def zeige_frame(self, frame_anzeigen):
-        for frame in [self.home_frame, self.settings_frame, self.kommentar_frame, self.haupt_frame, self.analysis_frame]:
+        for frame in [self.home_frame, self.settings_frame, self.kommentar_frame, self.haupt_frame, self.analysis_frame, self.todo_frame]:
             frame.pack_forget()
         frame_anzeigen.pack(expand=True, fill=tk.BOTH, padx=20, pady=20)
         
@@ -99,6 +440,8 @@ class FlowTrackerApp:
             self.entry_kommentar['values'] = utils.lese_textdatei(cm.DATEI_VORLAGEN)
         elif frame_anzeigen == self.analysis_frame:
             self.aktualisiere_analysen_anzeige()
+        elif frame_anzeigen == self.todo_frame:
+            self.aktualisiere_todo_seite()
 
     def starte_update_pruefung(self):
         import threading
@@ -133,6 +476,9 @@ class FlowTrackerApp:
         tk.Button(self.home_buttons_frame, text="▶ Start Session", font=("Helvetica", 14), bg="lightgreen", width=20, height=2,
                   command=lambda: self.zeige_frame(self.kommentar_frame)).pack(pady=10)
         
+        tk.Button(self.home_buttons_frame, text="📝 Todos", font=("Helvetica", 14), bg="#fff3c4", width=20, height=2,
+                  command=lambda: self.zeige_frame(self.todo_frame)).pack(pady=10)
+
         tk.Button(self.home_buttons_frame, text="📊 Data Analysis", font=("Helvetica", 14), bg="lightblue", width=20, height=2,
                   command=lambda: self.zeige_frame(self.analysis_frame)).pack(pady=10)
                   
@@ -271,6 +617,8 @@ class FlowTrackerApp:
         def build_events(parent):
             self.baue_listen_manager(parent, cm.DATEI_EVENTS)
         create_accordion_section("Events Manager", build_events)
+
+        create_accordion_section("Todo Tags", self.baue_todo_tags_settings)
 
     def speichere_vars(self):
         neue_einstellungen = {}
@@ -564,24 +912,28 @@ class FlowTrackerApp:
     def erstelle_haupt_ui(self):
         for w in self.haupt_frame.winfo_children(): w.destroy()
         
+        # Bei wenig Bildschirmhöhe kompakter, damit mehr Platz für die Todo-Liste bleibt
+        self.root.update_idletasks()
+        kompakt = self.root.winfo_height() < 780
+
         top_header = tk.Frame(self.haupt_frame)
-        top_header.pack(fill=tk.X, pady=(0, 10))
+        top_header.pack(fill=tk.X, pady=(0, 4 if kompakt else 10))
         
         tk.Button(top_header, text="⬅ Back", command=self.session_beenden, width=8, font=("Helvetica", 9), bg="lightgray").pack(side=tk.LEFT)
         tk.Label(top_header, text="Active Session", font=("Helvetica", 14, "bold")).pack(side=tk.LEFT, padx=10)
         
-        self.lbl_status = tk.Label(self.haupt_frame, text="...", font=("Helvetica", 12)); self.lbl_status.pack(pady=5)
-        self.lbl_timer = tk.Label(self.haupt_frame, text="00:00", font=("Helvetica", 48, "bold")); self.lbl_timer.pack(pady=5)
-        self.lbl_msg = tk.Label(self.haupt_frame, text="", fg="red"); self.lbl_msg.pack(pady=2)
+        self.lbl_status = tk.Label(self.haupt_frame, text="...", font=("Helvetica", 12)); self.lbl_status.pack(pady=0 if kompakt else 5)
+        self.lbl_timer = tk.Label(self.haupt_frame, text="00:00", font=("Helvetica", 36 if kompakt else 48, "bold")); self.lbl_timer.pack(pady=0 if kompakt else 5)
+        self.lbl_msg = tk.Label(self.haupt_frame, text="", fg="red"); self.lbl_msg.pack(pady=0 if kompakt else 2)
         
-        bf = tk.Frame(self.haupt_frame); bf.pack(pady=10)
+        bf = tk.Frame(self.haupt_frame); bf.pack(pady=2 if kompakt else 10)
         self.buttons = {}
         for i, akt in enumerate(utils.lese_textdatei(cm.DATEI_AKT_LISTE)):
-            btn = tk.Button(bf, text=akt, width=12, height=2, command=lambda a=akt: self.wechsle_akt(a))
-            btn.grid(row=i//2, column=i%2, padx=5, pady=5); self.buttons[akt] = btn
+            btn = tk.Button(bf, text=akt, width=12, height=1 if kompakt else 2, command=lambda a=akt: self.wechsle_akt(a))
+            btn.grid(row=i//2, column=i%2, padx=5, pady=3 if kompakt else 5); self.buttons[akt] = btn
 
-        event_frame = tk.Frame(self.haupt_frame, bd=1, relief=tk.SOLID, padx=10, pady=10)
-        event_frame.pack(pady=10, fill=tk.X)
+        event_frame = tk.Frame(self.haupt_frame, bd=1, relief=tk.SOLID, padx=10, pady=6)
+        event_frame.pack(pady=(6, 0), fill=tk.X)
         
         tk.Label(event_frame, text="Log Event:", font=("Helvetica", 10, "bold")).pack(anchor="w", pady=(0, 5))
         
@@ -594,6 +946,9 @@ class FlowTrackerApp:
             self.cbox_events.current(0)
             
         tk.Button(sub_event_frame, text="Log Event 📌", command=self.logge_event, font=("Helvetica", 10), bg="lightyellow").pack(side=tk.LEFT)
+
+        # Todo-Liste zuletzt: füllt den restlichen Platz und scrollt bei Bedarf
+        self.baue_session_todos(self.haupt_frame)
 
     def logge_event(self):
         event_name = self.cbox_events.get().strip()
@@ -705,9 +1060,11 @@ class FlowTrackerApp:
             self.eye_manager.stop()
             self.eye_manager = None
 
-    def wechsle_akt(self, neue_akt):
-        if neue_akt == self.aktuelle_aktivitaet: return
+    def wechsle_akt(self, neue_akt, todo_id=None):
+        """Wechselt die Aktivität. Mit todo_id wird die Fokuszeit diesem Todo zugeordnet."""
+        if neue_akt == self.aktuelle_aktivitaet and todo_id == self.aktives_todo_id: return
         if self.aktuelle_aktivitaet: self.speichere_aktuelle_akt()
+        self.aktives_todo_id = todo_id
         
         self.stoppe_keyboard_listener()
         self.stoppe_mouse_listener()
@@ -718,7 +1075,9 @@ class FlowTrackerApp:
         self.aktuelle_aktivitaet = neue_akt
         self.aktivitaet_startzeit = time.time()
         self.fenster_zeiten = {}
-        self.lbl_status.config(text=f"Current: {neue_akt}")
+        todo_text = self._todo_text(todo_id)
+        self.lbl_status.config(text=f"Current: {neue_akt}" + (f" · {todo_text}" if todo_text else ""))
+        self.stoppe_pausen_alarm()
         
         if not self.timer_laeuft: 
             self.timer_laeuft = True
@@ -728,35 +1087,49 @@ class FlowTrackerApp:
         self.starte_mouse_listener()
         self.starte_eye_tracker()
 
-    def abfrage_lern_details(self):
+        # Todo-Anzeige zuletzt aktualisieren: ein Fehler dort darf das Tracking nie stoppen
+        self._todos_geaendert()
+
+    def abfrage_lern_details(self, info_text=None, fest_fach=None):
         top = tk.Toplevel(self.root)
         top.title("Session Summary")
-        top.geometry("320x250")
+        top.geometry("340x320" if info_text else "320x250")
+        top.transient(self.root)
+        top.lift()
+        top.attributes("-topmost", True)
+        top.after(500, lambda: top.attributes("-topmost", False) if top.winfo_exists() else None)
+        top.focus_force()
+
+        if info_text:
+            tk.Label(top, text=info_text, wraplength=310, justify="left", fg="#1a5c8a").pack(pady=(10, 5), padx=10)
         
         tk.Label(top, text=f"Score (optional, from {SCORE_MIN} to {SCORE_MAX}):").pack(pady=5)
         ent_score = tk.Entry(top)
         ent_score.pack()
         
-        tk.Label(top, text="Subject (optional):").pack(pady=5)
-        
-        # Frame für Combobox und Clear-Button nebeneinander
         fach_frame = tk.Frame(top)
-        fach_frame.pack(pady=2)
+        cbox_fach = None
+        if fest_fach:
+            # Bei Todo-Fokus ist das Subject das Todo
+            tk.Label(top, text="Subject (Todo):").pack(pady=5)
+            tk.Label(top, text=fest_fach, font=("Helvetica", 10, "bold"), wraplength=300).pack(pady=2)
+        else:
+            tk.Label(top, text="Subject (optional):").pack(pady=5)
+            fach_frame.pack(pady=2)
+
+            faecher_liste = utils.lese_textdatei(cm.DATEI_FAECHER)
+            cbox_fach = ttk.Combobox(fach_frame, values=faecher_liste, width=20)
+            cbox_fach.pack(side=tk.LEFT, padx=(0, 5))
+
+            if self.letztes_fach:
+                cbox_fach.set(self.letztes_fach)
+
+            def clear_fach():
+                cbox_fach.set("")
+
+            tk.Button(fach_frame, text="❌ Clear", command=clear_fach, font=("Helvetica", 8), width=6).pack(side=tk.LEFT)
         
-        faecher_liste = utils.lese_textdatei(cm.DATEI_FAECHER)
-        cbox_fach = ttk.Combobox(fach_frame, values=faecher_liste, width=20)
-        cbox_fach.pack(side=tk.LEFT, padx=(0, 5))
-        
-        # Zuletzt gewähltes Fach automatisch vorauswählen, falls vorhanden
-        if self.letztes_fach:
-            cbox_fach.set(self.letztes_fach)
-            
-        def clear_fach():
-            cbox_fach.set("")
-            
-        tk.Button(fach_frame, text="❌ Clear", command=clear_fach, font=("Helvetica", 8), width=6).pack(side=tk.LEFT)
-        
-        result = {"score": "", "fach": ""}
+        result = {"score": "", "fach": fest_fach or ""}
         def save():
             sc = ent_score.get()
             if sc:
@@ -768,10 +1141,12 @@ class FlowTrackerApp:
                     messagebox.showerror("Error", f"Score must be an integer from {SCORE_MIN} to {SCORE_MAX}.")
                     return
             
+            if fest_fach:
+                top.destroy()
+                return
+
             fach_eingabe = cbox_fach.get().strip()
             result["fach"] = fach_eingabe
-            
-            # Fach für das nächste Mal merken
             self.letztes_fach = fach_eingabe
             
             if fach_eingabe:
@@ -783,37 +1158,20 @@ class FlowTrackerApp:
             top.destroy()
             
         tk.Button(top, text="Save", command=save, width=15).pack(pady=20)
-        self.root.wait_window(top)
+        self.dialog_offen = True
+        try:
+            self.root.wait_window(top)
+        finally:
+            self.dialog_offen = False
         return result
 
-    def speichere_aktuelle_akt(self):
+    def speichere_aktuelle_akt(self, nachfragen=True):
         self.stoppe_keyboard_listener()
         self.stoppe_mouse_listener()
         self.stoppe_eye_tracker()
-        
-        dur = round((time.time() - self.aktivitaet_startzeit) / 60, 2)
-        score, fach = "", ""
-        if self.timer_laeuft and self.aktuelle_aktivitaet and "productivity" in self.aktuelle_aktivitaet.lower():
-            details = self.abfrage_lern_details(); score, fach = details["score"], details["fach"]
-        
-        with open(cm.DATEI_AKTIVITAETEN, "a", newline="", encoding="utf-8") as f: 
-            csv.writer(f).writerow([self.session_id, self.aktuelle_aktivitaet, datetime.now().strftime("%H:%M:%S"), dur, score, fach])
-        
-        if self.einstellungen.get("aktivitaetentracker", True):
-            with open(cm.DATEI_FENSTER, "a", newline="", encoding="utf-8") as f:
-                writer = csv.writer(f)
-                for (p, t), s in self.fenster_zeiten.items(): writer.writerow([self.session_id, self.aktuelle_aktivitaet, p, t, s])
-                
-        if self.einstellungen.get("tastatur_tracker", False) and self.keystroke_count > 0:
-            avg_interval = sum(self.kb_intervals) / len(self.kb_intervals) if self.kb_intervals else 0
-            tastatur_datei = os.path.join(cm.BASE_DIR, "tastatur_stats.csv")
-            with open(tastatur_datei, "a", newline="", encoding="utf-8") as f:
-                csv.writer(f).writerow([self.session_id, self.aktuelle_aktivitaet, self.keystroke_count, self.typing_pauses, round(avg_interval, 3), datetime.now().strftime("%Y-%m-%d %H:%M:%S")])
 
-        if self.einstellungen.get("mousetracker", False) and (self.click_count > 0 or self.scroll_count > 0 or self.mouse_move_count > 0):
-            maus_datei = os.path.join(cm.BASE_DIR, "maus_stats.csv")
-            with open(maus_datei, "a", newline="", encoding="utf-8") as f:
-                csv.writer(f).writerow([self.session_id, self.aktuelle_aktivitaet, self.click_count, self.scroll_count, self.mouse_move_count, datetime.now().strftime("%Y-%m-%d %H:%M:%S")])
+        snap = self._erstelle_snapshot(time.time())
+        self._schliesse_phase_ab(snap, nachfragen=nachfragen and self.timer_laeuft)
 
     def aktualisiere_timer(self):
         if not self.timer_laeuft: return
@@ -826,6 +1184,7 @@ class FlowTrackerApp:
             if self.aktuelle_aktivitaet and "productivity" in self.aktuelle_aktivitaet.lower() and mins >= self.einstellungen["lern_erinnerung_minuten"] and not self.erinnerung_gesendet:
                 if self.einstellungen.get("pausenbenachrichtigung", True):
                     self.lbl_msg.config(text="⏰ Time for a break!")
+                    self.starte_pausen_alarm()
                     if PLYER_INSTALLIERT:
                         try:
                             notification.notify(title="Flow Tracker", message="Time for a break!", timeout=10)
@@ -833,7 +1192,7 @@ class FlowTrackerApp:
                             pass
                 self.erinnerung_gesendet = True
                 
-            if self.einstellungen.get("aktivitaetentracker", True):
+            if self.einstellungen.get("aktivitaetentracker", True) and not self.ist_gesperrt:
                 p, t = utils.hole_aktives_fenster_info()
                 self.fenster_zeiten[(p, t)] = self.fenster_zeiten.get((p, t), 0) + 1
         except Exception:
@@ -842,17 +1201,32 @@ class FlowTrackerApp:
         self.root.after(1000, self.aktualisiere_timer)
 
     def session_beenden(self):
+        if self.ausstehende_phase: self.verarbeite_gesperrte_phase()
         if self.aktuelle_aktivitaet: self.speichere_aktuelle_akt()
+        self.aktuelle_aktivitaet = None
+        self.aktives_todo_id = None
         self.stoppe_keyboard_listener()
         self.stoppe_mouse_listener()
         self.stoppe_eye_tracker()
         self.timer_laeuft = False
         self.lbl_msg.config(text="")
+        self.stoppe_pausen_alarm()
         self.zeige_frame(self.home_frame)
 
     def beim_schliessen(self):
-        if self.aktuelle_aktivitaet: self.speichere_aktuelle_akt()
+        if self.ausstehende_phase:
+            try:
+                self.verarbeite_gesperrte_phase(nachfragen=not self.ist_gesperrt)
+            except Exception as e:
+                print(f"Fehler beim Speichern der gesperrten Phase: {e}")
+        if self.aktuelle_aktivitaet:
+            try:
+                self.speichere_aktuelle_akt(nachfragen=not self.ist_gesperrt)
+            except Exception as e:
+                print(f"Fehler beim Speichern der Aktivität: {e}")
         self.stoppe_keyboard_listener()
         self.stoppe_mouse_listener()
         self.stoppe_eye_tracker()
+        self.timer_laeuft = False
+        self.blinkt = False
         self.root.destroy()
