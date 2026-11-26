@@ -1,12 +1,28 @@
 import os
+import sys
 import json
+import shutil
 
 lern_erinnerung_minuten = 25
 pausenbenachrichtigung = True
 aktivitaetentracker = False
-# Fester Pfad im Benutzerverzeichnis (unabhängig davon, wo die .exe liegt!)
-# Entspricht z.B. C:\Users\DeinName\FlowTrackerData unter Windows
-BASE_DIR = os.path.join(os.path.expanduser("~"), "FlowTrackerData")
+
+
+def _daten_ordner():
+    """Üblicher Ordner für App-Daten des jeweiligen Systems (unabhängig davon, wo die .exe liegt)."""
+    if sys.platform == "win32":
+        basis = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Roaming")
+    elif sys.platform == "darwin":
+        basis = os.path.join(os.path.expanduser("~"), "Library", "Application Support")
+    else:
+        basis = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(basis, "FlowTracker")
+
+
+# Windows: C:\Users\Name\AppData\Roaming\FlowTracker
+BASE_DIR = _daten_ordner()
+# Hier lagen die Daten bis v1.1.0 – wird beim Start einmalig nach BASE_DIR verschoben
+ALTER_ORDNER = os.path.join(os.path.expanduser("~"), "FlowTrackerData")
 
 # Alle Dateien werden fest mit diesem Ordner verknüpft
 DATEI_EINSTELLUNGEN = os.path.join(BASE_DIR, "einstellungen.json")
@@ -22,7 +38,30 @@ DATEI_TODOS = os.path.join(BASE_DIR, "todos.json")
 DATEI_TODOS_ERLEDIGT = os.path.join(BASE_DIR, "todos_erledigt.json")
 DATEI_TODO_TAGS = os.path.join(BASE_DIR, "todo_tags.txt")
 
+def _uebernehme_alte_daten():
+    """Verschiebt die Daten aus dem alten Ordner (~/FlowTrackerData) einmalig nach BASE_DIR.
+
+    Passiert nur, wenn am neuen Ort noch keine Einstellungen liegen. So wird nie etwas überschrieben.
+    """
+    if not os.path.isdir(ALTER_ORDNER) or os.path.exists(os.path.join(BASE_DIR, "einstellungen.json")):
+        return
+    try:
+        os.makedirs(BASE_DIR, exist_ok=True)
+        for name in os.listdir(ALTER_ORDNER):
+            ziel = os.path.join(BASE_DIR, name)
+            if not os.path.exists(ziel):
+                shutil.move(os.path.join(ALTER_ORDNER, name), ziel)
+        # Alten Ordner nur entfernen, wenn er jetzt leer ist
+        if not os.listdir(ALTER_ORDNER):
+            os.rmdir(ALTER_ORDNER)
+    except Exception as e:
+        print(f"Konnte alte Daten nicht übernehmen: {e}")
+
+
 def init_projekt():
+    # 0. Daten aus dem alten Speicherort übernehmen (einmalig)
+    _uebernehme_alte_daten()
+
     # 1. Prüfen und Erstellen des Hauptordners, falls er nicht existiert
     if not os.path.exists(BASE_DIR):
         os.makedirs(BASE_DIR)

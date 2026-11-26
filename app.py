@@ -173,7 +173,7 @@ class FlowTrackerApp(TodoUIMixin):
     STANDBY_LUECKE_SEK = 15
 
     def _sperr_log(self, text):
-        """Kleines Protokoll (FlowTrackerData/sperr_log.txt), um Probleme mit der Sperr-Erkennung zu finden."""
+        """Kleines Protokoll (Datenordner/sperr_log.txt), um Probleme mit der Sperr-Erkennung zu finden."""
         try:
             with open(os.path.join(cm.BASE_DIR, "sperr_log.txt"), "a", encoding="utf-8") as f:
                 f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}  {text}\n")

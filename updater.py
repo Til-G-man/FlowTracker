@@ -31,6 +31,8 @@ def _parse(version):
 def ist_neuer(remote, lokal=AKTUELLE_VERSION):
     """True, wenn remote (z.B. 'v1.2.0') neuer ist als die laufende Version."""
     r, l = _parse(remote), _parse(lokal)
+    if l == (0, 0, 0):
+        return False  # Testbuild aus Actions: keine Update-Hinweise
     return bool(r and l and r > l)
 
 

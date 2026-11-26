@@ -1,7 +1,7 @@
 # FlowTracker
 
 Track your focus sessions, breaks and productivity on Windows. All data stays on your computer
-(`%USERPROFILE%\FlowTrackerData`).
+(`%APPDATA%\FlowTracker`).
 
 ## Download
 

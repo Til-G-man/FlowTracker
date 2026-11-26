@@ -47,5 +47,5 @@ Name: "{userstartup}\FlowTracker"; Filename: "{app}\FlowTracker.exe"; Tasks: aut
 ; Ohne "skipifsilent": startet die App auch nach einem automatischen Update neu.
 Filename: "{app}\FlowTracker.exe"; Description: "{cm:LaunchProgram,FlowTracker}"; Flags: nowait postinstall
 
-; Hinweis: Die Tracking-Daten in %USERPROFILE%\FlowTrackerData bleiben beim
+; Hinweis: Die Tracking-Daten in %APPDATA%\FlowTracker bleiben beim
 ; Deinstallieren und bei Updates erhalten.

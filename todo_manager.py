@@ -1,7 +1,7 @@
 """
 Datenlogik für die Todo-Liste (ohne Oberfläche).
 
-Dateien (alle im FlowTrackerData-Ordner):
+Dateien (alle im Datenordner, siehe config_manager.BASE_DIR):
 - todos.json            -> alle offenen Todos
 - todos_erledigt.json   -> alle abgehakten Todos (werden nicht mehr angezeigt)
 - todo_tags.txt         -> selbst erstellte Tags
