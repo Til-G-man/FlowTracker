@@ -1,0 +1,15 @@
+# Build-Ergebnisse
+build/
+dist/
+Output/
+*.spec
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Niemals persoenliche Tracking-Daten hochladen
+FlowTrackerData/
+*.csv

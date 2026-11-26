@@ -5,7 +5,15 @@ from datetime import datetime, timedelta
 import config_manager as cm
 import utils
 import analytics
-import eye_tracker
+import updater
+
+# Eye-Tracker ist optional: fehlt OpenCV, startet die App trotzdem.
+try:
+    import eye_tracker
+    EYE_TRACKER_VERFUEGBAR = True
+except Exception:
+    eye_tracker = None
+    EYE_TRACKER_VERFUEGBAR = False
 
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
@@ -24,8 +32,8 @@ except:
 SCORE_MIN = 1
 SCORE_MAX = 5
 GESCHUETZTE_AKTIVITAETEN = ["Productivity", "Break", "Lunch"]
-AKTUELLE_VERSION = "v1.0.0"
-GITHUB_REPO = "DEIN_GITHUB_USER/DEIN_REPO_NAME"
+AKTUELLE_VERSION = updater.AKTUELLE_VERSION  # kommt aus version.py
+GITHUB_REPO = updater.GITHUB_REPO
 
 class FlowTrackerApp:
     def __init__(self, root):
@@ -59,7 +67,11 @@ class FlowTrackerApp:
         self.timer_laeuft = False
         self.erinnerung_gesendet = False
         self.fenster_zeiten = {}
-        self.letztes_fach = ""  # <--- NEU: Speichert das zuletzt gewählte Fach
+        self.letztes_fach = ""
+        
+        # Sperr-Status Variablen
+        self.ist_gesperrt = False
+        self.lock_zeitpunkt = 0
         
         self.kb_listener = None
         self.last_key_time = 0
@@ -89,6 +101,83 @@ class FlowTrackerApp:
         
         self.zeige_frame(self.home_frame)
         self.root.protocol("WM_DELETE_WINDOW", self.beim_schliessen)
+        
+        # Startet den kontinuierlichen Hintergrund-Check für Bildschirmsperren
+        self.ueberprufe_bildschirmsperre_loop()
+
+    def _pruefe_bildschirmsperre(self):
+        try:
+            import ctypes
+            h_desktop = ctypes.windll.user32.OpenInputDesktop(0, False, 0x0100)
+            if h_desktop == 0:
+                return True
+            else:
+                ctypes.windll.user32.CloseDesktop(h_desktop)
+                return False
+        except Exception:
+            return False
+
+    def ueberprufe_bildschirmsperre_loop(self):
+        try:
+            is_locked = self._pruefe_bildschirmsperre()
+            if is_locked:
+                if self.timer_laeuft and not self.ist_gesperrt and self.aktuelle_aktivitaet:
+                    # Bildschirm gesperrt -> Tracker pausieren
+                    self.ist_gesperrt = True
+                    self.lock_zeitpunkt = time.time()
+                    self.stoppe_keyboard_listener()
+                    self.stoppe_mouse_listener()
+                    self.stoppe_eye_tracker()
+                    self.timer_laeuft = False
+                    if hasattr(self, 'lbl_status') and self.lbl_status.winfo_exists():
+                        self.lbl_status.config(text="⏸ Paused (Screen Locked)")
+            else:
+                if self.ist_gesperrt:
+                    # Bildschirm entsperrt -> Letzte Phase auswerten und bewerten
+                    self.ist_gesperrt = False
+                    self.verarbeite_gesperrte_phase()
+        except Exception:
+            pass
+            
+        self.root.after(2000, self.ueberprufe_bildschirmsperre_loop)
+
+    def verarbeite_gesperrte_phase(self):
+        if not self.aktuelle_aktivitaet:
+            return
+            
+        dur = round((self.lock_zeitpunkt - self.aktivitaet_startzeit) / 60, 2)
+        if dur < 0: dur = 0.1
+        score, fach = "", ""
+        
+        if "productivity" in self.aktuelle_aktivitaet.lower():
+            details = self.abfrage_lern_details()
+            score, fach = details["score"], details["fach"]
+            
+        with open(cm.DATEI_AKTIVITAETEN, "a", newline="", encoding="utf-8") as f: 
+            csv.writer(f).writerow([self.session_id, self.aktuelle_aktivitaet, datetime.now().strftime("%H:%M:%S"), dur, score, fach])
+        
+        if self.einstellungen.get("aktivitaetentracker", True) and hasattr(self, 'fenster_zeiten'):
+            with open(cm.DATEI_FENSTER, "a", newline="", encoding="utf-8") as f:
+                writer = csv.writer(f)
+                for (p, t), s in self.fenster_zeiten.items(): 
+                    writer.writerow([self.session_id, self.aktuelle_aktivitaet, p, t, s])
+                    
+        if self.einstellungen.get("tastatur_tracker", False) and self.keystroke_count > 0:
+            avg_interval = sum(self.kb_intervals) / len(self.kb_intervals) if self.kb_intervals else 0
+            tastatur_datei = os.path.join(cm.BASE_DIR, "tastatur_stats.csv")
+            with open(tastatur_datei, "a", newline="", encoding="utf-8") as f:
+                csv.writer(f).writerow([self.session_id, self.aktuelle_aktivitaet, self.keystroke_count, self.typing_pauses, round(avg_interval, 3), datetime.now().strftime("%Y-%m-%d %H:%M:%S")])
+
+        if self.einstellungen.get("mousetracker", False) and (self.click_count > 0 or self.scroll_count > 0 or self.mouse_move_count > 0):
+            maus_datei = os.path.join(cm.BASE_DIR, "maus_stats.csv")
+            with open(maus_datei, "a", newline="", encoding="utf-8") as f:
+                csv.writer(f).writerow([self.session_id, self.aktuelle_aktivitaet, self.click_count, self.scroll_count, self.mouse_move_count, datetime.now().strftime("%Y-%m-%d %H:%M:%S")])
+
+        self.aktuelle_aktivitaet = None
+        self.fenster_zeiten = {}
+        if hasattr(self, 'lbl_msg') and self.lbl_msg.winfo_exists():
+            self.lbl_msg.config(text="")
+        self.zeige_frame(self.home_frame)
 
     def zeige_frame(self, frame_anzeigen):
         for frame in [self.home_frame, self.settings_frame, self.kommentar_frame, self.haupt_frame, self.analysis_frame]:
@@ -106,16 +195,11 @@ class FlowTrackerApp:
 
     def _check_github_for_updates(self):
         try:
-            import urllib.request
-            import json
-            url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
-            req = urllib.request.Request(url, headers={'User-Agent': 'FlowTracker-App'})
-            with urllib.request.urlopen(req, timeout=4) as response:
-                data = json.loads(response.read().decode())
-                latest_tag = data.get("tag_name", "")
-                self.latest_release_url = data.get("html_url", "")
-                if latest_tag and latest_tag != AKTUELLE_VERSION:
-                    self.root.after(0, lambda: self.zeige_update_button(latest_tag))
+            info = updater.pruefe_auf_update()
+            if info:
+                self.update_info = info
+                self.latest_release_url = info["seite"]
+                self.root.after(0, lambda: self.zeige_update_button(info["tag"]))
         except Exception:
             pass
 
@@ -123,6 +207,40 @@ class FlowTrackerApp:
         if hasattr(self, 'btn_update') and self.btn_update.winfo_exists():
             self.btn_update.config(text=f"🚀 Update verfügbar ({new_version})!")
             self.btn_update.pack(before=self.home_buttons_frame, pady=5)
+
+    def update_starten(self):
+        import webbrowser
+        import threading
+        info = getattr(self, 'update_info', None)
+        if not updater.kann_selbst_installieren(info):
+            # z.B. beim Start mit "python main.py": nur die Download-Seite oeffnen
+            webbrowser.open(getattr(self, 'latest_release_url', f'https://github.com/{GITHUB_REPO}/releases/latest'))
+            return
+        if self.aktuelle_aktivitaet or self.timer_laeuft:
+            messagebox.showinfo("Update", "Please end your current session before updating.")
+            return
+        if not messagebox.askyesno("Update", f"Install FlowTracker {info['tag']} now?\n\n"
+                                   "The app closes briefly and restarts by itself. Your data is kept."):
+            return
+        self.btn_update.config(state="disabled", text="⏳ Downloading update…")
+
+        def fortschritt(anteil):
+            self.root.after(0, lambda: self.btn_update.config(text=f"⏳ Downloading update… {int(anteil * 100)} %"))
+
+        def arbeit():
+            try:
+                updater.lade_und_starte_installer(info, fortschritt)
+                self.root.after(0, self.root.destroy)
+            except Exception as e:
+                fehler_text = str(e)
+                def fehler():
+                    self.btn_update.config(state="normal", text=f"🚀 Update verfügbar ({info['tag']})!")
+                    if messagebox.askyesno("Update failed", f"The automatic update failed:\n{fehler_text}\n\n"
+                                           "Open the download page instead?"):
+                        webbrowser.open(info["seite"])
+                self.root.after(0, fehler)
+
+        threading.Thread(target=arbeit, daemon=True).start()
 
     def erstelle_home_ui(self):
         tk.Label(self.home_frame, text="🧠 Flow Tracker", font=("Helvetica", 28, "bold")).pack(pady=20)
@@ -148,7 +266,7 @@ class FlowTrackerApp:
             fg="#333", 
             width=25, 
             height=2,
-            command=lambda: webbrowser.open(getattr(self, 'latest_release_url', 'https://github.com/' + GITHUB_REPO + '/releases'))
+            command=self.update_starten
         )
         self.starte_update_pruefung()
 
@@ -689,7 +807,7 @@ class FlowTrackerApp:
             self.mouse_listener = None
 
     def starte_eye_tracker(self):
-        if not self.einstellungen.get("eyetracker", False):
+        if not EYE_TRACKER_VERFUEGBAR or not self.einstellungen.get("eyetracker", False):
             return
         energy_mode = self.einstellungen.get("eyetracker_energysparmodus", False)
         self.eye_manager = eye_tracker.EyeTrackerManager(
@@ -739,7 +857,6 @@ class FlowTrackerApp:
         
         tk.Label(top, text="Subject (optional):").pack(pady=5)
         
-        # Frame für Combobox und Clear-Button nebeneinander
         fach_frame = tk.Frame(top)
         fach_frame.pack(pady=2)
         
@@ -747,7 +864,6 @@ class FlowTrackerApp:
         cbox_fach = ttk.Combobox(fach_frame, values=faecher_liste, width=20)
         cbox_fach.pack(side=tk.LEFT, padx=(0, 5))
         
-        # Zuletzt gewähltes Fach automatisch vorauswählen, falls vorhanden
         if self.letztes_fach:
             cbox_fach.set(self.letztes_fach)
             
@@ -770,8 +886,6 @@ class FlowTrackerApp:
             
             fach_eingabe = cbox_fach.get().strip()
             result["fach"] = fach_eingabe
-            
-            # Fach für das nächste Mal merken
             self.letztes_fach = fach_eingabe
             
             if fach_eingabe:
@@ -851,8 +965,4 @@ class FlowTrackerApp:
         self.zeige_frame(self.home_frame)
 
     def beim_schliessen(self):
-        if self.aktuelle_aktivitaet: self.speichere_aktuelle_akt()
-        self.stoppe_keyboard_listener()
-        self.stoppe_mouse_listener()
-        self.stoppe_eye_tracker()
-        self.root.destroy()
+        if self.aktuelle_aktivitaet: self.speichere_aktuelle_
