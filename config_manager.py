@@ -20,7 +20,10 @@ def _daten_ordner():
 
 
 # Windows: C:\Users\Name\AppData\Roaming\FlowTracker
-BASE_DIR = _daten_ordner()
+# Zum Testen kann ein eigener Ordner gesetzt werden (siehe dev.bat / VS Code "Testdaten"),
+# dann bleiben die echten Daten unberührt.
+TESTORDNER = os.environ.get("FLOWTRACKER_DATEN", "").strip()
+BASE_DIR = TESTORDNER or _daten_ordner()
 # Hier lagen die Daten bis v1.1.0 – wird beim Start einmalig nach BASE_DIR verschoben
 ALTER_ORDNER = os.path.join(os.path.expanduser("~"), "FlowTrackerData")
 
@@ -43,7 +46,7 @@ def _uebernehme_alte_daten():
 
     Passiert nur, wenn am neuen Ort noch keine Einstellungen liegen. So wird nie etwas überschrieben.
     """
-    if not os.path.isdir(ALTER_ORDNER) or os.path.exists(os.path.join(BASE_DIR, "einstellungen.json")):
+    if TESTORDNER or not os.path.isdir(ALTER_ORDNER) or os.path.exists(os.path.join(BASE_DIR, "einstellungen.json")):
         return
     try:
         os.makedirs(BASE_DIR, exist_ok=True)
@@ -58,8 +61,23 @@ def _uebernehme_alte_daten():
         print(f"Konnte alte Daten nicht übernehmen: {e}")
 
 
+def _lege_testordner_an():
+    """Testmodus: beim ersten Start eine Kopie der echten Daten anlegen, damit man mit
+    realistischen Daten testen kann. Die echten Daten werden dabei nie verändert.
+    Zum Zurücksetzen den Testordner einfach löschen."""
+    if not TESTORDNER or os.path.exists(TESTORDNER):
+        return
+    echt = _daten_ordner()
+    try:
+        if os.path.isdir(echt) and os.path.abspath(echt) != os.path.abspath(TESTORDNER):
+            shutil.copytree(echt, TESTORDNER)
+    except Exception as e:
+        print(f"Konnte echte Daten nicht in den Testordner kopieren: {e}")
+
+
 def init_projekt():
-    # 0. Daten aus dem alten Speicherort übernehmen (einmalig)
+    # 0. Testmodus vorbereiten bzw. Daten aus dem alten Speicherort übernehmen (einmalig)
+    _lege_testordner_an()
     _uebernehme_alte_daten()
 
     # 1. Prüfen und Erstellen des Hauptordners, falls er nicht existiert

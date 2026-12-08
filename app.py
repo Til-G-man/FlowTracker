@@ -52,7 +52,7 @@ except Exception:
 class FlowTrackerApp(TodoUIMixin):
     def __init__(self, root):
         self.root = root
-        self.root.title("Flow Tracker")
+        self.root.title("Flow Tracker" + ("  [TEST – Testdaten]" if cm.TESTORDNER else ""))
         
         # Fenster oben bündig und nur so hoch wie die freie Bildschirmfläche (ohne Taskleiste)
         self.root.update_idletasks()
@@ -470,6 +470,9 @@ class FlowTrackerApp(TodoUIMixin):
 
     def erstelle_home_ui(self):
         tk.Label(self.home_frame, text="🧠 Flow Tracker", font=("Helvetica", 28, "bold")).pack(pady=20)
+        if cm.TESTORDNER:
+            tk.Label(self.home_frame, text=f"TEST MODE – uses test data:\n{cm.BASE_DIR}", fg="#c62828",
+                     font=("Helvetica", 9, "bold")).pack(pady=(0, 5))
         
         self.home_buttons_frame = tk.Frame(self.home_frame)
         self.home_buttons_frame.pack(pady=10)
