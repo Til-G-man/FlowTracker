@@ -12,6 +12,12 @@ If Windows shows "Windows protected your PC", click **More info → Run anyway**
 
 Updates: FlowTracker shows an **Update** button on its home screen when a new version is available.
 
+## Website
+
+The public website lives in `docs/` (German: download, Anleitung, Wissen) and is served by GitHub Pages:
+**Settings → Pages → Source: Deploy from a branch → `main` / `/docs`**.
+The download button always points to the newest release's `FlowTracker-Setup.exe`.
+
 ## Run from source
 
 ```bash
