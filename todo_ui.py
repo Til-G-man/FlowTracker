@@ -21,6 +21,18 @@ FARBE_UEBERFAELLIG = "#c62828"
 FARBE_GRAU = "#777777"
 
 
+def enter_loest_aus(fenster, funktion):
+    """Enter (auch auf dem Ziffernblock) löst in einem Dialogfenster 'funktion' aus,
+    z. B. Speichern. In mehrzeiligen Textfeldern bleibt Enter ein Zeilenumbruch."""
+    def handler(event):
+        if isinstance(event.widget, tk.Text):
+            return None
+        funktion()
+        return "break"
+    fenster.bind("<Return>", handler)
+    fenster.bind("<KP_Enter>", handler)
+
+
 def parse_dauer(text):
     """Dauer in ganzen Minuten. Leer -> None."""
     text = (text or "").strip()
@@ -665,8 +677,10 @@ class TodoUIMixin:
                 tm.tag_hinzufuegen(name)  # sofort in die Tag-Liste speichern
                 tag_felder.hinzufuegen(name, an=True)
             ent_neu_tag.delete(0, tk.END)
+            return "break"  # Enter hier fügt nur den Tag hinzu und speichert nicht das Todo
 
         ent_neu_tag.bind("<Return>", tag_neu)
+        ent_neu_tag.bind("<KP_Enter>", tag_neu)
         tk.Button(neu_tag_rahmen, text="+ New Tag", command=tag_neu).pack(side=tk.LEFT, padx=(5, 0))
 
         # --- Stichtag
@@ -856,7 +870,7 @@ class TodoUIMixin:
 
         tk.Button(knopf_rahmen, text="💾 Save", bg="lightgreen", width=14, command=speichern).pack(side=tk.RIGHT, padx=15)
         tk.Button(knopf_rahmen, text="Cancel", width=10, command=top.destroy).pack(side=tk.RIGHT)
-        ent_text.bind("<Return>", speichern)
+        enter_loest_aus(top, speichern)
         if hasattr(self, "_bind_mousewheel"):
             self._bind_mousewheel(rahmen, canvas)
 

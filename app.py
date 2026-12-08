@@ -6,17 +6,11 @@ import config_manager as cm
 import utils
 import analytics
 import updater
-
-# Eye-Tracker ist optional: fehlt OpenCV, startet die App trotzdem.
-try:
-    import eye_tracker
-    EYE_TRACKER_VERFUEGBAR = True
-except Exception:
-    eye_tracker = None
-    EYE_TRACKER_VERFUEGBAR = False
+import webbrowser
+from tkinter import colorchooser
 import todo_manager as tm
 from sperr_melder import SperrMelder
-from todo_ui import TodoUIMixin
+from todo_ui import TodoUIMixin, Kalender, enter_loest_aus
 
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
@@ -25,12 +19,6 @@ try:
     PLYER_INSTALLIERT = True
 except: 
     PLYER_INSTALLIERT = False
-
-try:
-    from pynput import keyboard, mouse
-    PYNPUT_INSTALLIERT = True
-except: 
-    PYNPUT_INSTALLIERT = False
 
 SCORE_MIN = 1
 SCORE_MAX = 5
@@ -41,9 +29,18 @@ GITHUB_REPO = updater.GITHUB_REPO
 # Farben für das Taskleisten-Icon
 ICON_FARBE_PRODUKTIV = "#1E6FD9"  # blau
 ICON_FARBE_PAUSE = "#2EAA4A"      # grün
-ICON_FARBE_ALARM = "#E02424"      # rot (Pausenerinnerung)
+ICON_FARBE_ALARM = "#E02424"      # rot (Standardfarbe der Pausenerinnerung)
 ICON_FARBE_NEUTRAL = "#7A7A7A"    # grau (keine Session / andere Aktivität)
 PAUSEN_AKTIVITAETEN = ["break", "lunch"]
+
+KONTAKT_EMAIL = "ft@tilmangluecklich.de"
+
+# Was das Taskleisten-Icon tut, wenn es Zeit für eine Pause ist
+PAUSEN_ALARM_MODI = {"none": "Nothing", "blink": "Blink", "color": "Solid color"}
+
+# Maus-, Tastatur- und Eyetracker wurden (vorerst) entfernt. Ihre alten Einstellungen
+# werden ignoriert; bereits gesammelte Daten (tastatur_stats.csv usw.) bleiben unberührt.
+ENTFERNTE_EINSTELLUNGEN = ["tastatur_tracker", "mousetracker", "eyetracker", "eyetracker_energysparmodus"]
 
 try:
     # Sorgt dafür, dass Windows die App in der Taskleiste als eigene App mit eigenem Icon zeigt
@@ -72,14 +69,12 @@ class FlowTrackerApp(TodoUIMixin):
             self.einstellungen["pausenbenachrichtigung"] = True
         if "aktivitaetentracker" not in self.einstellungen:
             self.einstellungen["aktivitaetentracker"] = True
-        if "tastatur_tracker" not in self.einstellungen:
-            self.einstellungen["tastatur_tracker"] = False
-        if "mousetracker" not in self.einstellungen:
-            self.einstellungen["mousetracker"] = False
-        if "eyetracker" not in self.einstellungen:
-            self.einstellungen["eyetracker"] = False
-        if "eyetracker_energysparmodus" not in self.einstellungen:
-            self.einstellungen["eyetracker_energysparmodus"] = False
+        if self.einstellungen.get("pausen_alarm") not in PAUSEN_ALARM_MODI:
+            self.einstellungen["pausen_alarm"] = "blink"
+        if not self._ist_farbe(self.einstellungen.get("pausen_alarm_farbe")):
+            self.einstellungen["pausen_alarm_farbe"] = ICON_FARBE_ALARM
+        for k in ENTFERNTE_EINSTELLUNGEN:
+            self.einstellungen.pop(k, None)
         
         self.session_id = ""
         self.aktuelle_aktivitaet = None
@@ -98,19 +93,6 @@ class FlowTrackerApp(TodoUIMixin):
         self.dialog_offen = False
         self.sperr_melder = SperrMelder()     # Windows meldet Sperren/Entsperren direkt
         self._wartende_sperr_ereignisse = []  # Ereignisse, die während eines offenen Dialogs kamen
-        
-        self.kb_listener = None
-        self.last_key_time = 0
-        self.keystroke_count = 0
-        self.typing_pauses = 0
-        self.kb_intervals = []
-
-        self.mouse_listener = None
-        self.click_count = 0
-        self.scroll_count = 0
-        self.mouse_move_count = 0
-
-        self.eye_manager = None
         
         self.home_frame = tk.Frame(self.root)
         self.settings_frame = tk.Frame(self.root)
@@ -135,7 +117,7 @@ class FlowTrackerApp(TodoUIMixin):
         self.icons = {
             name: self._erstelle_quadrat_icon(farbe)
             for name, farbe in [("produktiv", ICON_FARBE_PRODUKTIV), ("pause", ICON_FARBE_PAUSE),
-                                ("alarm", ICON_FARBE_ALARM), ("neutral", ICON_FARBE_NEUTRAL)]
+                                ("alarm", self.einstellungen["pausen_alarm_farbe"]), ("neutral", ICON_FARBE_NEUTRAL)]
         }
         self.blinkt = False
         self.blink_an = False
@@ -265,12 +247,6 @@ class FlowTrackerApp(TodoUIMixin):
             "dauer": max(round((endzeit - self.aktivitaet_startzeit) / 60, 2), 0),
             "endzeit": datetime.fromtimestamp(endzeit),
             "fenster_zeiten": dict(self.fenster_zeiten),
-            "keystroke_count": self.keystroke_count,
-            "typing_pauses": self.typing_pauses,
-            "kb_intervals": list(self.kb_intervals),
-            "click_count": self.click_count,
-            "scroll_count": self.scroll_count,
-            "mouse_move_count": self.mouse_move_count,
         }
 
     def _todo_text(self, todo_id):
@@ -294,7 +270,6 @@ class FlowTrackerApp(TodoUIMixin):
     def _schreibe_snapshot(self, snap, score="", fach=""):
         """Schreibt eine abgeschlossene Aktivität in die CSV-Dateien."""
         akt = snap["aktivitaet"]
-        zeit_str = snap["endzeit"].strftime("%Y-%m-%d %H:%M:%S")
 
         with open(cm.DATEI_AKTIVITAETEN, "a", newline="", encoding="utf-8") as f:
             csv.writer(f).writerow([self.session_id, akt, snap["endzeit"].strftime("%H:%M:%S"), snap["dauer"], score, fach])
@@ -305,34 +280,13 @@ class FlowTrackerApp(TodoUIMixin):
                 for (p, t), s in snap["fenster_zeiten"].items():
                     writer.writerow([self.session_id, akt, p, t, s])
 
-        if self.einstellungen.get("tastatur_tracker", False) and snap["keystroke_count"] > 0:
-            iv = snap["kb_intervals"]
-            avg_interval = sum(iv) / len(iv) if iv else 0
-            tastatur_datei = os.path.join(cm.BASE_DIR, "tastatur_stats.csv")
-            with open(tastatur_datei, "a", newline="", encoding="utf-8") as f:
-                csv.writer(f).writerow([self.session_id, akt, snap["keystroke_count"], snap["typing_pauses"], round(avg_interval, 3), zeit_str])
-
-        if self.einstellungen.get("mousetracker", False) and (snap["click_count"] > 0 or snap["scroll_count"] > 0 or snap["mouse_move_count"] > 0):
-            maus_datei = os.path.join(cm.BASE_DIR, "maus_stats.csv")
-            with open(maus_datei, "a", newline="", encoding="utf-8") as f:
-                csv.writer(f).writerow([self.session_id, akt, snap["click_count"], snap["scroll_count"], snap["mouse_move_count"], zeit_str])
-
     def _setze_zaehler_zurueck(self):
         self.fenster_zeiten = {}
-        self.keystroke_count = 0
-        self.typing_pauses = 0
-        self.kb_intervals = []
-        self.click_count = 0
-        self.scroll_count = 0
-        self.mouse_move_count = 0
 
     def bei_sperre(self, sperrzeit=None):
         """Laptop wurde gesperrt: aktuelle Phase einfrieren und automatisch auf Break wechseln."""
         self.ist_gesperrt = True
         self.lock_zeitpunkt = sperrzeit or time.time()
-        self.stoppe_keyboard_listener()
-        self.stoppe_mouse_listener()
-        self.stoppe_eye_tracker()
 
         # Nur aus Productivity (Fokus) wird automatisch auf Break gewechselt.
         # Lunch, Break und alle anderen Aktivitäten laufen beim Sperren einfach weiter.
@@ -363,11 +317,6 @@ class FlowTrackerApp(TodoUIMixin):
 
         if self.ausstehende_phase:
             self.verarbeite_gesperrte_phase()
-
-        if self.timer_laeuft and self.aktuelle_aktivitaet:
-            self.starte_keyboard_listener()
-            self.starte_mouse_listener()
-            self.starte_eye_tracker()
 
     def verarbeite_gesperrte_phase(self, nachfragen=True):
         """Speichert die beim Sperren unterbrochene Phase (ggf. mit Abfrage von Score/Fach)."""
@@ -420,16 +369,31 @@ class FlowTrackerApp(TodoUIMixin):
         if not self.blinkt:
             self._setze_icon(self._icon_fuer_aktivitaet())
 
+    @staticmethod
+    def _ist_farbe(wert):
+        return isinstance(wert, str) and len(wert) == 7 and wert.startswith("#") and \
+            all(c in "0123456789abcdefABCDEF" for c in wert[1:])
+
+    def _setze_alarm_farbe(self, farbe):
+        self.icons["alarm"] = self._erstelle_quadrat_icon(farbe)
+
     def starte_pausen_alarm(self):
-        """Icon blinkt rot, bis die Aktivität gewechselt wird."""
+        """Je nach Einstellung: Icon blinkt, wird dauerhaft eingefärbt oder bleibt unverändert,
+        bis die Aktivität gewechselt wird."""
         if self.blinkt:
+            return
+        modus = self.einstellungen.get("pausen_alarm", "blink")
+        if modus == "none":
             return
         self.blinkt = True
         self.blink_an = False
-        self._blink_schritt()
+        if modus == "color":
+            self._setze_icon("alarm")
+        else:
+            self._blink_schritt()
 
     def _blink_schritt(self):
-        if not self.blinkt:
+        if not self.blinkt or self.einstellungen.get("pausen_alarm", "blink") != "blink":
             return
         self.blink_an = not self.blink_an
         self._setze_icon("alarm" if self.blink_an else self._icon_fuer_aktivitaet())
@@ -522,7 +486,14 @@ class FlowTrackerApp(TodoUIMixin):
         tk.Button(self.home_buttons_frame, text="⚙️ Settings", font=("Helvetica", 14), bg="lightgray", width=20, height=2,
                   command=lambda: self.zeige_frame(self.settings_frame)).pack(pady=10)
 
-        import webbrowser
+        # Kontakt für Feedback und Fragen (Klick öffnet das E-Mail-Programm)
+        kontakt = tk.Frame(self.home_frame)
+        kontakt.pack(side=tk.BOTTOM, pady=(10, 0))
+        tk.Label(kontakt, text="Feedback & questions:", font=("Helvetica", 10), fg="#555").pack(side=tk.LEFT)
+        lbl_mail = tk.Label(kontakt, text=KONTAKT_EMAIL, font=("Helvetica", 10, "underline"), fg="#1E6FD9", cursor="hand2")
+        lbl_mail.pack(side=tk.LEFT, padx=(4, 0))
+        lbl_mail.bind("<Button-1>", lambda e: webbrowser.open(f"mailto:{KONTAKT_EMAIL}?subject=FlowTracker%20Feedback"))
+
         self.btn_update = tk.Button(
             self.home_frame, 
             text="", 
@@ -601,41 +572,76 @@ class FlowTrackerApp(TodoUIMixin):
             setting_labels = {
                 "lern_erinnerung_minuten": "Break Reminder Minutes",
                 "pausenbenachrichtigung": "Break Notification",
+                "pausen_alarm": "Taskbar Icon at Break Time",
+                "pausen_alarm_farbe": "Taskbar Alert Color",
                 "aktivitaetentracker": "Window Activity",
-                "tastatur_tracker": "Keyboard Activity Tracker",
-                "mousetracker": "Mouse Activity Tracker",
-                "eyetracker": "Webcam Eye Tracker",
-                "eyetracker_energysparmodus": "Eye Tracker Energy Saving Mode"
             }
-            for i, (k, v) in enumerate(self.einstellungen.items()):
+            hinweise = {
+                "aktivitaetentracker": "Tracks active windows & application titles",
+                "pausen_alarm": "What the taskbar icon does when it is time for a break",
+            }
+
+            def hinweis(rahmen, k):
+                if k in hinweise:
+                    tk.Label(rahmen, text=hinweise[k], font=("Helvetica", 8), fg="gray", bg="white").pack(side=tk.TOP, anchor="w", pady=(2, 0))
+
+            zeile = 0
+            for k, v in self.einstellungen.items():
+                if k == "pausen_alarm_farbe":
+                    continue  # wird direkt unter "pausen_alarm" angezeigt
                 display_name = setting_labels.get(k, k.replace("_", " ").title())
-                tk.Label(parent, text=display_name+":", bg="white", font=("Helvetica", 9)).grid(row=i, column=0, sticky="nw", padx=5, pady=5)
-                
+                tk.Label(parent, text=display_name+":", bg="white", font=("Helvetica", 9)).grid(row=zeile, column=0, sticky="nw", padx=5, pady=5)
+
                 right_frame = tk.Frame(parent, bg="white")
-                right_frame.grid(row=i, column=1, sticky="w", padx=5, pady=5)
-                
-                if isinstance(v, bool):
+                right_frame.grid(row=zeile, column=1, sticky="w", padx=5, pady=5)
+                zeile += 1
+
+                if k == "pausen_alarm":
+                    cb = ttk.Combobox(right_frame, values=list(PAUSEN_ALARM_MODI.values()), state="readonly", width=12)
+                    cb.set(PAUSEN_ALARM_MODI.get(v, PAUSEN_ALARM_MODI["blink"]))
+                    cb.pack(side=tk.TOP, anchor="w")
+                    self.setting_widgets[k] = cb
+                    hinweis(right_frame, k)
+
+                    # Farbwahl (gilt für "Blink" und "Solid color")
+                    tk.Label(parent, text=setting_labels["pausen_alarm_farbe"] + ":", bg="white", font=("Helvetica", 9)).grid(row=zeile, column=0, sticky="nw", padx=5, pady=5)
+                    farb_rahmen = tk.Frame(parent, bg="white")
+                    farb_rahmen.grid(row=zeile, column=1, sticky="w", padx=5, pady=5)
+                    zeile += 1
+                    farbe = {"wert": self.einstellungen.get("pausen_alarm_farbe", ICON_FARBE_ALARM)}
+                    vorschau = tk.Label(farb_rahmen, width=3, bg=farbe["wert"], relief=tk.SOLID, bd=1)
+                    vorschau.pack(side=tk.LEFT)
+
+                    def farbe_waehlen(farbe=farbe, vorschau=vorschau):
+                        _, neu = colorchooser.askcolor(color=farbe["wert"], title="Taskbar alert color", parent=self.root)
+                        if neu:
+                            farbe["wert"] = neu
+                            vorschau.config(bg=neu)
+
+                    tk.Button(farb_rahmen, text="Choose color…", font=("Helvetica", 8), command=farbe_waehlen).pack(side=tk.LEFT, padx=5)
+                    self.setting_widgets["pausen_alarm_farbe"] = farbe
+                    vorschau.bind("<Button-1>", lambda e, f=farbe_waehlen: f())
+                elif isinstance(v, bool):
                     cb = ttk.Combobox(right_frame, values=["True", "False"], state="readonly", width=12)
                     cb.set(str(v))
                     cb.pack(side=tk.TOP, anchor="w")
                     self.setting_widgets[k] = cb
-                    if k == "aktivitaetentracker":
-                        tk.Label(right_frame, text="Tracks active windows & application titles", font=("Helvetica", 8), fg="gray", bg="white").pack(side=tk.TOP, anchor="w", pady=(2, 0))
-                    elif k == "tastatur_tracker":
-                        tk.Label(right_frame, text="Measures typing speed & pauses (No keylogging)", font=("Helvetica", 8), fg="gray", bg="white").pack(side=tk.TOP, anchor="w", pady=(2, 0))
-                    elif k == "mousetracker":
-                        tk.Label(right_frame, text="Measures clicks, scrolls & filtered movement", font=("Helvetica", 8), fg="gray", bg="white").pack(side=tk.TOP, anchor="w", pady=(2, 0))
-                    elif k == "eyetracker":
-                        tk.Label(right_frame, text="Local webcam gaze & blink estimation (Offline)", font=("Helvetica", 8), fg="gray", bg="white").pack(side=tk.TOP, anchor="w", pady=(2, 0))
-                    elif k == "eyetracker_energysparmodus":
-                        tk.Label(right_frame, text="Reduces to 2 FPS, skips blink tracking", font=("Helvetica", 8), fg="gray", bg="white").pack(side=tk.TOP, anchor="w", pady=(2, 0))
+                    hinweis(right_frame, k)
                 else:
                     ent = tk.Entry(right_frame)
                     ent.insert(0, str(v))
                     ent.pack(side=tk.TOP, anchor="w")
                     self.setting_widgets[k] = ent
-                    
-            tk.Button(parent, text="💾 Save", command=self.speichere_vars, bg="lightgreen", font=("Helvetica", 9)).grid(row=len(self.einstellungen), columnspan=2, pady=10)
+                    hinweis(right_frame, k)
+
+            tk.Button(parent, text="💾 Save", command=self.speichere_vars, bg="lightgreen", font=("Helvetica", 9)).grid(row=zeile, columnspan=2, pady=10)
+            tk.Label(parent, text="Enter = save", fg="gray", bg="white", font=("Helvetica", 8)).grid(row=zeile + 1, columnspan=2)
+
+            # Enter in einem der Felder speichert
+            for w in self.setting_widgets.values():
+                if isinstance(w, tk.Widget):
+                    w.bind("<Return>", lambda e: self.speichere_vars())
+                    w.bind("<KP_Enter>", lambda e: self.speichere_vars())
 
         create_accordion_section("General Settings", build_general)
         
@@ -658,20 +664,36 @@ class FlowTrackerApp(TodoUIMixin):
         create_accordion_section("Todo Tags", self.baue_todo_tags_settings)
 
     def speichere_vars(self):
-        neue_einstellungen = {}
+        neue_einstellungen = dict(self.einstellungen)
+        modus_nach_text = {text: modus for modus, text in PAUSEN_ALARM_MODI.items()}
         for k, widget in self.setting_widgets.items():
-            val = widget.get()
+            val = widget["wert"] if isinstance(widget, dict) else widget.get()
             try:
+                if k == "pausen_alarm":
+                    neue_einstellungen[k] = modus_nach_text[val]
+                    continue
+                if k == "pausen_alarm_farbe":
+                    if not self._ist_farbe(val):
+                        raise ValueError
+                    neue_einstellungen[k] = val
+                    continue
                 old_val = self.einstellungen[k]
                 if isinstance(old_val, bool):
                     neue_einstellungen[k] = (val.lower() == 'true')
                 else:
                     neue_einstellungen[k] = type(old_val)(val)
-            except:
+            except Exception:
                 messagebox.showerror("Error", f"Error at {k}. Please enter a valid value.")
                 return
         self.einstellungen = neue_einstellungen
         cm.speichere_einstellungen(self.einstellungen)
+
+        # Taskleisten-Icon sofort an die neue Einstellung anpassen
+        self._setze_alarm_farbe(self.einstellungen["pausen_alarm_farbe"])
+        if self.blinkt:
+            self.stoppe_pausen_alarm()
+            self.starte_pausen_alarm()
+
         messagebox.showinfo("Success", "Settings saved successfully!")
 
     def baue_listen_manager(self, tab, dateiname, is_activities=False):
@@ -679,12 +701,15 @@ class FlowTrackerApp(TodoUIMixin):
         for w in utils.lese_textdatei(dateiname): lb.insert(tk.END, w)
         ent = tk.Entry(tab); ent.pack(fill=tk.X, pady=2)
         
-        def add(): 
+        def add(event=None):
             val = ent.get().strip()
             if val: 
                 lb.insert(tk.END, val)
                 utils.schreibe_textdatei(dateiname, lb.get(0, tk.END))
                 ent.delete(0, tk.END)
+
+        ent.bind("<Return>", add)
+        ent.bind("<KP_Enter>", add)
                 
         def delete_items():
             selection = lb.curselection()
@@ -742,6 +767,9 @@ class FlowTrackerApp(TodoUIMixin):
         
         tk.Button(row1, text="Filter", command=self.aktualisiere_analysen_anzeige, width=7, font=("Helvetica", 9), bg="lightblue").pack(side=tk.LEFT, padx=5)
         tk.Button(row1, text="Reset", command=self.reset_date_filter, width=7, font=("Helvetica", 9)).pack(side=tk.LEFT, padx=2)
+        for ent in (self.ent_start_date, self.ent_end_date):
+            ent.bind("<Return>", lambda e: self.aktualisiere_analysen_anzeige())
+            ent.bind("<KP_Enter>", lambda e: self.aktualisiere_analysen_anzeige())
         
         row2 = tk.Frame(filter_frame)
         row2.pack(fill=tk.X, pady=(4, 2))
@@ -759,6 +787,9 @@ class FlowTrackerApp(TodoUIMixin):
         
         analysis_nb.add(tab_history, text="Summary & History")
         analysis_nb.add(tab_charts_outer, text="Performance Charts")
+        tab_monat = tk.Frame(analysis_nb)
+        analysis_nb.add(tab_monat, text="Monthly Trend")
+        self.erstelle_monats_tab(tab_monat)
         
         stats_frame = tk.LabelFrame(tab_history, text=" Productivity Overview ", font=("Helvetica", 10, "bold"), padx=10, pady=10)
         stats_frame.pack(fill=tk.X, pady=5)
@@ -919,6 +950,109 @@ class FlowTrackerApp(TodoUIMixin):
         
         self._bind_mousewheel(self.chart_container, self.canvas_charts)
 
+        self.aktualisiere_monats_chart()
+
+    # ---------- Monatsverlauf (Konzentration über einen Monat) ----------
+
+    MONATS_MODI = ["Last 30 days (until today)", "30 days from start date", "Calendar month"]
+
+    def erstelle_monats_tab(self, tab):
+        steuer = tk.Frame(tab, bg="#eef2f5", padx=8, pady=6)
+        steuer.pack(side=tk.TOP, fill=tk.X)
+
+        tk.Label(steuer, text="Period:", font=("Helvetica", 9, "bold"), bg="#eef2f5").pack(side=tk.LEFT, padx=(0, 5))
+        self.cbox_monats_modus = ttk.Combobox(steuer, values=self.MONATS_MODI, state="readonly", width=24, font=("Helvetica", 9))
+        self.cbox_monats_modus.current(0)
+        self.cbox_monats_modus.pack(side=tk.LEFT)
+        self.cbox_monats_modus.bind("<<ComboboxSelected>>", lambda e: self._monats_modus_geaendert())
+
+        heute = datetime.now().date()
+        # Startdatum (für "30 days from start date")
+        self.monat_start_rahmen = tk.Frame(steuer, bg="#eef2f5")
+        self.ent_monat_start = tk.Entry(self.monat_start_rahmen, width=11, font=("Helvetica", 9))
+        self.ent_monat_start.insert(0, (heute - timedelta(days=29)).strftime("%Y-%m-%d"))
+        self.ent_monat_start.pack(side=tk.LEFT, padx=(8, 2))
+        self.ent_monat_start.bind("<Return>", lambda e: self.aktualisiere_monats_chart())
+        self.ent_monat_start.bind("<KP_Enter>", lambda e: self.aktualisiere_monats_chart())
+        btn_kal = tk.Button(self.monat_start_rahmen, text="📅", font=("Helvetica", 9))
+        btn_kal.config(command=lambda: self._monat_kalender(btn_kal))
+        btn_kal.pack(side=tk.LEFT)
+
+        # Fester Kalendermonat
+        from todo_ui import MONATE
+        self.monat_kal_rahmen = tk.Frame(steuer, bg="#eef2f5")
+        self.cbox_monat_name = ttk.Combobox(self.monat_kal_rahmen, values=MONATE, state="readonly", width=10, font=("Helvetica", 9))
+        self.cbox_monat_name.current(heute.month - 1)
+        self.cbox_monat_name.pack(side=tk.LEFT, padx=(8, 2))
+        self.cbox_monat_jahr = ttk.Combobox(self.monat_kal_rahmen, values=[str(j) for j in range(heute.year - 5, heute.year + 1)],
+                                            state="readonly", width=6, font=("Helvetica", 9))
+        self.cbox_monat_jahr.set(str(heute.year))
+        self.cbox_monat_jahr.pack(side=tk.LEFT)
+        for cb in (self.cbox_monat_name, self.cbox_monat_jahr):
+            cb.bind("<<ComboboxSelected>>", lambda e: self.aktualisiere_monats_chart())
+
+        self.monats_chart_rahmen = tk.Frame(tab)
+        self.monats_chart_rahmen.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+
+    def _monats_modus_geaendert(self):
+        modus = self.cbox_monats_modus.current()
+        self.monat_start_rahmen.pack_forget()
+        self.monat_kal_rahmen.pack_forget()
+        if modus == 1:
+            self.monat_start_rahmen.pack(side=tk.LEFT)
+        elif modus == 2:
+            self.monat_kal_rahmen.pack(side=tk.LEFT)
+        self.aktualisiere_monats_chart()
+
+    def _monat_kalender(self, knopf):
+        try:
+            aktuell = datetime.strptime(self.ent_monat_start.get().strip(), "%Y-%m-%d").date()
+        except ValueError:
+            aktuell = None
+
+        def setzen(d):
+            self.ent_monat_start.delete(0, tk.END)
+            self.ent_monat_start.insert(0, d.strftime("%Y-%m-%d"))
+            self.aktualisiere_monats_chart()
+
+        kal = Kalender(self.root, knopf, aktuell, setzen)
+        # Der Kalender gibt beim Schließen den Fokus an sein Elternfenster zurück (inkl. grab).
+        # Hier ist das das Hauptfenster, das soll nicht gesperrt bleiben.
+        kal.bind("<Destroy>", lambda e: self.root.after(10, self.root.grab_release), add="+")
+
+    def _monats_zeitraum(self):
+        """(start, ende, titel) passend zur Auswahl im Monats-Tab."""
+        import calendar
+        heute = datetime.now().date()
+        modus = self.cbox_monats_modus.current()
+        if modus == 1:
+            try:
+                start = datetime.strptime(self.ent_monat_start.get().strip(), "%Y-%m-%d").date()
+            except ValueError:
+                messagebox.showerror("Monthly Trend", "Start date not recognised. Use e.g. 2026-11-15")
+                start = heute - timedelta(days=29)
+            ende = start + timedelta(days=29)
+            return start, ende, f"from {start:%d.%m.%Y}"
+        if modus == 2:
+            monat = self.cbox_monat_name.current() + 1
+            jahr = int(self.cbox_monat_jahr.get())
+            start = datetime(jahr, monat, 1).date()
+            ende = datetime(jahr, monat, calendar.monthrange(jahr, monat)[1]).date()
+            return start, ende, f"{self.cbox_monat_name.get()} {jahr}"
+        return heute - timedelta(days=29), heute, "last 30 days"
+
+    def aktualisiere_monats_chart(self):
+        if not hasattr(self, "monats_chart_rahmen"):
+            return
+        for w in self.monats_chart_rahmen.winfo_children():
+            w.destroy()
+        start, ende, titel = self._monats_zeitraum()
+        fig = analytics.generate_monthly_chart(cm.DATEI_KOMMENTARE, cm.DATEI_AKTIVITAETEN, start, ende, titel)
+        canvas_fig = FigureCanvasTkAgg(fig, master=self.monats_chart_rahmen)
+        canvas_fig.draw()
+        canvas_fig.get_tk_widget().pack(expand=True, fill=tk.BOTH, padx=10, pady=10)
+
+
     def erstelle_kommentar_ui(self):
         for w in self.kommentar_frame.winfo_children(): w.destroy()
         
@@ -931,6 +1065,8 @@ class FlowTrackerApp(TodoUIMixin):
         tk.Label(self.kommentar_frame, text="Choose or enter session comment:", font=("Helvetica", 10)).pack(pady=5)
         self.entry_kommentar = ttk.Combobox(self.kommentar_frame, font=("Helvetica", 12), width=30)
         self.entry_kommentar.pack(pady=10)
+        self.entry_kommentar.bind("<Return>", lambda e: self.starte_session())
+        self.entry_kommentar.bind("<KP_Enter>", lambda e: self.starte_session())
         tk.Button(self.kommentar_frame, text="🚀 Start", font=("Helvetica", 12), bg="lightgreen", width=15, height=2, command=self.starte_session).pack(pady=20)
 
     def starte_session(self):
@@ -983,6 +1119,8 @@ class FlowTrackerApp(TodoUIMixin):
             self.cbox_events.current(0)
             
         tk.Button(sub_event_frame, text="Log Event 📌", command=self.logge_event, font=("Helvetica", 10), bg="lightyellow").pack(side=tk.LEFT)
+        self.cbox_events.bind("<Return>", lambda e: self.logge_event())
+        self.cbox_events.bind("<KP_Enter>", lambda e: self.logge_event())
 
         # Todo-Liste zuletzt: füllt den restlichen Platz und scrollt bei Bedarf
         self.baue_session_todos(self.haupt_frame)
@@ -1009,104 +1147,12 @@ class FlowTrackerApp(TodoUIMixin):
         self.lbl_msg.config(text=f"✅ '{event_name}' logged ({zeitstempel})", fg="green")
         self.root.after(3000, lambda: self.lbl_msg.config(text="") if self.lbl_msg.cget("text").startswith("✅") else None)
 
-    def starte_keyboard_listener(self):
-        if not self.einstellungen.get("tastatur_tracker", False) or not PYNPUT_INSTALLIERT:
-            return
-        
-        self.keystroke_count = 0
-        self.typing_pauses = 0
-        self.kb_intervals = []
-        self.last_key_time = time.time()
-        
-        def on_press(key):
-            now = time.time()
-            diff = now - self.last_key_time
-            self.keystroke_count += 1
-            if diff > 2.5:
-                self.typing_pauses += 1
-            else:
-                self.kb_intervals.append(diff)
-            self.last_key_time = now
-
-        try:
-            self.kb_listener = keyboard.Listener(on_press=on_press)
-            self.kb_listener.start()
-        except Exception:
-            pass
-
-    def stoppe_keyboard_listener(self):
-        if self.kb_listener:
-            try:
-                self.kb_listener.stop()
-            except Exception:
-                pass
-            self.kb_listener = None
-
-    def starte_mouse_listener(self):
-        if not self.einstellungen.get("mousetracker", False) or not PYNPUT_INSTALLIERT:
-            return
-        
-        self.click_count = 0
-        self.scroll_count = 0
-        self.mouse_move_count = 0
-        self.last_mouse_x = 0
-        self.last_mouse_y = 0
-        
-        def on_click(x, y, button, pressed):
-            if pressed:
-                self.click_count += 1
-                
-        def on_scroll(x, y, dx, dy):
-            self.scroll_count += 1
-            
-        def on_move(x, y):
-            distanz = abs(x - self.last_mouse_x) + abs(y - self.last_mouse_y)
-            if distanz > 50:
-                self.mouse_move_count += 1
-                self.last_mouse_x = x
-                self.last_mouse_y = y
-
-        try:
-            self.mouse_listener = mouse.Listener(on_click=on_click, on_scroll=on_scroll, on_move=on_move)
-            self.mouse_listener.start()
-        except Exception:
-            pass
-
-    def stoppe_mouse_listener(self):
-        if self.mouse_listener:
-            try:
-                self.mouse_listener.stop()
-            except Exception:
-                pass
-            self.mouse_listener = None
-
-    def starte_eye_tracker(self):
-        if not EYE_TRACKER_VERFUEGBAR or not self.einstellungen.get("eyetracker", False):
-            return
-        energy_mode = self.einstellungen.get("eyetracker_energysparmodus", False)
-        self.eye_manager = eye_tracker.EyeTrackerManager(
-            self.session_id, 
-            self.aktuelle_aktivitaet or "No activity", 
-            energy_saver=energy_mode, 
-            output_dir=cm.BASE_DIR
-        )
-        self.eye_manager.start()
-
-    def stoppe_eye_tracker(self):
-        if self.eye_manager:
-            self.eye_manager.stop()
-            self.eye_manager = None
-
     def wechsle_akt(self, neue_akt, todo_id=None):
         """Wechselt die Aktivität. Mit todo_id wird die Fokuszeit diesem Todo zugeordnet."""
         if neue_akt == self.aktuelle_aktivitaet and todo_id == self.aktives_todo_id: return
         if self.aktuelle_aktivitaet: self.speichere_aktuelle_akt()
         self.aktives_todo_id = todo_id
-        
-        self.stoppe_keyboard_listener()
-        self.stoppe_mouse_listener()
-        self.stoppe_eye_tracker()
-        
+
         self.lbl_msg.config(text="") 
         self.erinnerung_gesendet = False
         self.aktuelle_aktivitaet = neue_akt
@@ -1119,10 +1165,6 @@ class FlowTrackerApp(TodoUIMixin):
         if not self.timer_laeuft: 
             self.timer_laeuft = True
             self.aktualisiere_timer()
-            
-        self.starte_keyboard_listener()
-        self.starte_mouse_listener()
-        self.starte_eye_tracker()
 
         # Todo-Anzeige zuletzt aktualisieren: ein Fehler dort darf das Tracking nie stoppen
         self._todos_geaendert()
@@ -1130,7 +1172,7 @@ class FlowTrackerApp(TodoUIMixin):
     def abfrage_lern_details(self, info_text=None, fest_fach=None):
         top = tk.Toplevel(self.root)
         top.title("Session Summary")
-        top.geometry("340x320" if info_text else "320x250")
+        top.geometry("340x340" if info_text else "320x270")
         top.transient(self.root)
         top.lift()
         top.attributes("-topmost", True)
@@ -1194,7 +1236,10 @@ class FlowTrackerApp(TodoUIMixin):
                     
             top.destroy()
             
-        tk.Button(top, text="Save", command=save, width=15).pack(pady=20)
+        tk.Button(top, text="Save", command=save, width=15).pack(pady=(20, 2))
+        tk.Label(top, text="Enter = save", fg="gray", font=("Helvetica", 8)).pack()
+        enter_loest_aus(top, save)
+        ent_score.focus_set()
         self.dialog_offen = True
         try:
             self.root.wait_window(top)
@@ -1203,10 +1248,6 @@ class FlowTrackerApp(TodoUIMixin):
         return result
 
     def speichere_aktuelle_akt(self, nachfragen=True):
-        self.stoppe_keyboard_listener()
-        self.stoppe_mouse_listener()
-        self.stoppe_eye_tracker()
-
         snap = self._erstelle_snapshot(time.time())
         self._schliesse_phase_ab(snap, nachfragen=nachfragen and self.timer_laeuft)
 
@@ -1242,9 +1283,6 @@ class FlowTrackerApp(TodoUIMixin):
         if self.aktuelle_aktivitaet: self.speichere_aktuelle_akt()
         self.aktuelle_aktivitaet = None
         self.aktives_todo_id = None
-        self.stoppe_keyboard_listener()
-        self.stoppe_mouse_listener()
-        self.stoppe_eye_tracker()
         self.timer_laeuft = False
         self.lbl_msg.config(text="")
         self.stoppe_pausen_alarm()
@@ -1261,9 +1299,6 @@ class FlowTrackerApp(TodoUIMixin):
                 self.speichere_aktuelle_akt(nachfragen=not self.ist_gesperrt)
             except Exception as e:
                 print(f"Fehler beim Speichern der Aktivität: {e}")
-        self.stoppe_keyboard_listener()
-        self.stoppe_mouse_listener()
-        self.stoppe_eye_tracker()
         self.timer_laeuft = False
         self.blinkt = False
         self.root.destroy()
