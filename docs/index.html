@@ -1,79 +1,84 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FlowTracker – Download</title>
-<meta name="description" content="FlowTracker: track your focus, breaks and productivity. Free download for Windows.">
-<style>
-  :root { --bg:#0f1720; --card:#17212c; --text:#e8eef4; --muted:#93a3b3; --accent:#5eead4; --accent-ink:#06201c; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; }
-  main { max-width:760px; margin:0 auto; padding:72px 24px 48px; }
-  h1 { font-size:clamp(2.2rem,6vw,3.4rem); margin:0 0 8px; letter-spacing:-0.02em; }
-  .tagline { color:var(--muted); font-size:1.15rem; margin:0 0 40px; }
-  .primary { display:inline-flex; align-items:center; gap:12px; background:var(--accent); color:var(--accent-ink); text-decoration:none;
-             font-weight:700; font-size:1.15rem; padding:16px 28px; border-radius:12px; }
-  .primary:hover { filter:brightness(1.07); }
-  .primary.disabled { background:#2a3846; color:var(--muted); pointer-events:none; }
-  .version { color:var(--muted); font-size:.9rem; margin-top:12px; }
-  .others { margin-top:20px; color:var(--muted); font-size:.95rem; }
-  .others a { color:var(--text); }
-  section { background:var(--card); border-radius:14px; padding:22px 26px; margin-top:36px; }
-  h2 { font-size:1.1rem; margin:0 0 10px; }
-  ol, ul { margin:0; padding-left:1.2em; } li { margin:4px 0; }
-  code { background:#0b1118; padding:2px 6px; border-radius:6px; }
-  footer { color:var(--muted); font-size:.85rem; margin-top:40px; }
-  footer a { color:var(--muted); }
-</style>
+<title>FlowTracker – Fokus und Pausen im Blick</title>
+<meta name="description" content="FlowTracker misst deine Fokuszeiten und Pausen und zeigt dir, wann du am besten arbeitest. Kostenlos für Windows.">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
+<nav class="nav"><div class="nav-inner">
+  <a class="brand" href="./">🧠 FlowTracker</a>
+  <a class="link" href="./" aria-current="page">Download</a>
+  <a class="link" href="tutorial.html">Anleitung</a>
+  <a class="link" href="wissen.html">Wissen</a>
+  <a class="link" href="#kontakt">Kontakt</a>
+</div></nav>
+
 <main>
-  <h1>FlowTracker</h1>
-  <p class="tagline">Track your focus sessions, breaks and productivity – all data stays on your computer.</p>
+  <div class="hero">
+    <h1>Arbeite im Flow.</h1>
+    <p class="lead">FlowTracker misst deine Fokuszeiten und Pausen, erinnert dich an Pausen und zeigt dir, wann du am konzentriertesten bist.</p>
 
-  <a id="dl" class="primary" href="https://github.com/Til-G-man/FlowTracker/releases/latest/download/FlowTracker-Setup.exe">⬇ Download for Windows</a>
-  <div class="version" id="ver">Free · Windows 10/11</div>
-  <div class="others" id="others">macOS and Linux versions are coming soon. · <a href="https://github.com/Til-G-man/FlowTracker/releases">All releases</a></div>
+    <a id="dl" class="btn" href="https://github.com/Til-G-man/FlowTracker/releases/latest/download/FlowTracker-Setup.exe" download>⬇ Kostenlos herunterladen</a>
+    <div class="meta" id="ver">Für Windows 10 und 11 · kostenlos · ohne Konto</div>
 
-  <section>
-    <h2>Installing on Windows</h2>
-    <ol>
-      <li>Open <code>FlowTracker-Setup.exe</code>.</li>
-      <li>If Windows shows “Windows protected your PC”, click <b>More info</b> → <b>Run anyway</b>. This appears because FlowTracker is a free app without a paid code-signing certificate.</li>
-      <li>Click through the installer – no admin rights needed.</li>
+    <div class="hero-shot"><img src="img/home.png" alt="Startbildschirm von FlowTracker" width="420"></div>
+  </div>
+
+  <div class="features">
+    <div class="card"><h3>⏱ Sessions</h3><p>Ein Klick startet die Zeitmessung. Wechsle zwischen Arbeit, Pause und Mittag.</p></div>
+    <div class="card"><h3>🔔 Pausen-Erinnerung</h3><p>FlowTracker sagt dir Bescheid, wenn du zu lange am Stück arbeitest.</p></div>
+    <div class="card"><h3>📝 Todos</h3><p>Plane deinen Tag und sieh, wie viel Zeit du wirklich für jede Aufgabe brauchst.</p></div>
+    <div class="card"><h3>📊 Auswertung</h3><p>Diagramme zeigen, zu welcher Uhrzeit und an welchen Tagen du am besten arbeitest.</p></div>
+  </div>
+
+  <section class="narrow">
+    <h2>Installation</h2>
+    <ol class="steps">
+      <li>Klicke oben auf <b>Kostenlos herunterladen</b> und öffne <code>FlowTracker-Setup.exe</code>.</li>
+      <li>Falls Windows „Der Computer wurde durch Windows geschützt“ anzeigt: <b>Weitere Informationen</b> → <b>Trotzdem ausführen</b>. Das erscheint, weil FlowTracker eine kostenlose App ohne kostenpflichtiges Signatur-Zertifikat ist.</li>
+      <li>Klicke dich durch den Installer. Admin-Rechte brauchst du nicht.</li>
     </ol>
+    <p>Neue Versionen erkennt FlowTracker selbst: Auf dem Startbildschirm erscheint dann ein <b>Update</b>-Knopf. Deine Daten bleiben erhalten.</p>
+    <p><a class="btn-secondary" href="tutorial.html">So funktioniert FlowTracker →</a></p>
   </section>
 
-  <section>
-    <h2>Updates</h2>
-    <p style="margin:0">When a new version is out, FlowTracker shows an <b>Update</b> button on its home screen. One click installs it – your data is kept.</p>
+  <section class="narrow">
+    <h2>Deine Daten bleiben bei dir</h2>
+    <p>Alles, was FlowTracker aufzeichnet, liegt nur auf deinem Computer in <code>%APPDATA%\FlowTracker</code>. Nichts wird hochgeladen.</p>
   </section>
 
-  <section>
-    <h2>Your data</h2>
-    <p style="margin:0">Everything FlowTracker records is stored only in <code>%APPDATA%\FlowTracker</code> on your own computer. Nothing is uploaded.</p>
+  <section id="kontakt" class="contact">
+    <p>Feedback, Fragen oder Ideen? Schreib mir gerne:</p>
+    <a class="mail" href="mailto:ft@tilmangluecklich.de?subject=FlowTracker">ft@tilmangluecklich.de</a>
   </section>
-
-  <footer>Open source on <a href="https://github.com/Til-G-man/FlowTracker">GitHub</a>.</footer>
 </main>
+
+<footer><div class="foot-inner">
+  <span>FlowTracker · <a href="mailto:ft@tilmangluecklich.de">ft@tilmangluecklich.de</a></span>
+  <span><a href="https://github.com/Til-G-man/FlowTracker/releases">Alle Versionen</a> · <a href="https://github.com/Til-G-man/FlowTracker">Quellcode auf GitHub</a></span>
+</div></footer>
+
 <script>
   (function () {
     var p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent;
     var dl = document.getElementById('dl');
-    if (/mac|iphone|ipad/i.test(p) || /linux|android|x11/i.test(p)) {
+    if (/mac|iphone|ipad|linux|android|x11/i.test(p)) {
       var name = /mac|iphone|ipad/i.test(p) ? 'macOS' : 'Linux';
-      dl.textContent = name + ' version coming soon';
+      document.getElementById('ver').innerHTML = 'Aktuell nur für Windows 10 und 11. Eine ' + name +
+        '-Version ist geplant. <a href="' + dl.href + '">Trotzdem für Windows herunterladen</a>';
+      dl.textContent = 'Für ' + name + ' bald verfügbar';
       dl.classList.add('disabled');
-      document.getElementById('others').innerHTML =
-        'Using Windows too? <a href="' + dl.href + '">Download for Windows</a> · <a href="https://github.com/Til-G-man/FlowTracker/releases">All releases</a>';
     }
-    try {
-      fetch('https://api.github.com/repos/Til-G-man/FlowTracker/releases/latest')
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) { if (d && d.tag_name) document.getElementById('ver').textContent = 'Version ' + d.tag_name + ' · Free · Windows 10/11'; })
-        .catch(function () {});
-    } catch (e) {}
+    fetch('https://api.github.com/repos/Til-G-man/FlowTracker/releases/latest')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (d && d.tag_name && !dl.classList.contains('disabled'))
+          document.getElementById('ver').textContent = 'Version ' + d.tag_name.replace(/^v/, '') + ' · Windows 10 und 11 · kostenlos · ohne Konto';
+      })
+      .catch(function () {});
   })();
 </script>
 </body>

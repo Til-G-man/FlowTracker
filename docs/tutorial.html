@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anleitung – FlowTracker</title>
+<meta name="description" content="Schritt für Schritt: So nutzt du FlowTracker.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav"><div class="nav-inner">
+  <a class="brand" href="./">🧠 FlowTracker</a>
+  <a class="link" href="./">Download</a>
+  <a class="link" href="tutorial.html" aria-current="page">Anleitung</a>
+  <a class="link" href="wissen.html">Wissen</a>
+  <a class="link" href="./#kontakt">Kontakt</a>
+</div></nav>
+
+<!--
+  Video statt Screenshot: das <img> in einem Schritt ersetzen durch
+    <video src="video/session.mp4" controls muted playsinline poster="img/session.png"></video>
+  und die .mp4-Datei in docs/video/ ablegen (am besten unter ~25 MB, sonst auf YouTube hochladen
+  und stattdessen den <iframe>-Einbettungscode einfügen).
+-->
+
+<main>
+  <div class="page-head">
+    <h1>So funktioniert FlowTracker</h1>
+    <p>In fünf Minuten startklar. Jeder Schritt mit Bild.</p>
+    <ul class="toc">
+      <li><a href="#start">1 · Start</a></li>
+      <li><a href="#session">2 · Session starten</a></li>
+      <li><a href="#arbeiten">3 · Arbeiten &amp; Pausen</a></li>
+      <li><a href="#bewerten">4 · Bewerten</a></li>
+      <li><a href="#todos">5 · Todos</a></li>
+      <li><a href="#auswertung">6 · Auswertung</a></li>
+      <li><a href="#einstellungen">7 · Einstellungen</a></li>
+    </ul>
+  </div>
+
+  <div class="step" id="start">
+    <div>
+      <div class="num">Schritt 1</div>
+      <h2>Der Startbildschirm</h2>
+      <p>Nach dem Öffnen siehst du vier Knöpfe. Von hier aus erreichst du alles.</p>
+      <ul>
+        <li><b>Start Session</b> beginnt die Zeitmessung.</li>
+        <li><b>Todos</b> sind deine Aufgaben.</li>
+        <li><b>Data Analysis</b> zeigt deine Statistiken.</li>
+        <li><b>Settings</b> passt FlowTracker an dich an.</li>
+      </ul>
+    </div>
+    <figure><img src="img/home.png" alt="Startbildschirm mit vier Knöpfen" loading="lazy"></figure>
+  </div>
+
+  <div class="step" id="session">
+    <div>
+      <div class="num">Schritt 2</div>
+      <h2>Session starten</h2>
+      <p>Gib deiner Session einen kurzen Namen, zum Beispiel „Deep Work“ oder „Prüfungsvorbereitung“, und klicke auf <b>Start</b>.</p>
+      <p>Namen, die du einmal benutzt hast, kannst du beim nächsten Mal aus der Liste wählen.</p>
+    </div>
+    <figure><img src="img/neue-session.png" alt="Neue Session mit Kommentarfeld und Start-Knopf" loading="lazy"></figure>
+  </div>
+
+  <div class="step" id="arbeiten">
+    <div>
+      <div class="num">Schritt 3</div>
+      <h2>Arbeiten und Pausen</h2>
+      <p>Klicke auf das, was du gerade tust: <b>Productivity</b>, <b>Break</b> oder <b>Lunch</b>. Die Uhr zeigt, wie lange du schon dabei bist.</p>
+      <ul>
+        <li>Das Symbol in der Taskleiste ist <b>blau</b> beim Arbeiten und <b>grün</b> in der Pause.</li>
+        <li>Arbeitest du zu lange am Stück, erinnert dich FlowTracker an eine Pause.</li>
+        <li>Mit <b>Log Event</b> hältst du Dinge wie Kaffee oder einen Spaziergang fest.</li>
+        <li>Mit ▶ neben einem Todo arbeitest du gezielt daran. Die Zeit wird dem Todo gutgeschrieben.</li>
+      </ul>
+      <div class="tip">Sperrst du den Bildschirm, merkt FlowTracker das und zählt die Zeit nicht als Arbeit.</div>
+    </div>
+    <figure><img src="img/session.png" alt="Laufende Session mit Timer und Aktivitäts-Knöpfen" loading="lazy"></figure>
+  </div>
+
+  <div class="step" id="bewerten">
+    <div>
+      <div class="num">Schritt 4</div>
+      <h2>Arbeitsphase bewerten</h2>
+      <p>Wenn eine Arbeitsphase endet, fragt FlowTracker kurz nach:</p>
+      <ul>
+        <li><b>Score</b>: Wie konzentriert warst du, von 1 bis 5?</li>
+        <li><b>Subject</b>: Woran hast du gearbeitet?</li>
+      </ul>
+      <p>Beides ist freiwillig. Je öfter du bewertest, desto genauer werden deine Auswertungen.</p>
+    </div>
+    <figure><img src="img/bewerten.png" alt="Fenster zum Bewerten mit Score und Thema" loading="lazy" style="max-width:340px"></figure>
+  </div>
+
+  <div class="step" id="todos">
+    <div>
+      <div class="num">Schritt 5</div>
+      <h2>Todos planen</h2>
+      <p>Lege Aufgaben mit <b>+ New Todo</b> an. Du kannst ein Fälligkeitsdatum, Tags, eine geschätzte Dauer und Wiederholungen festlegen.</p>
+      <ul>
+        <li>Rot heißt überfällig, blau heißt für heute geplant.</li>
+        <li>Abgehakte Todos findest du unter <b>Done</b>.</li>
+      </ul>
+    </div>
+    <figure><img src="img/todos.png" alt="Todo-Liste mit Fälligkeitsdatum und Tags" loading="lazy"></figure>
+  </div>
+
+  <div class="step" id="auswertung">
+    <div>
+      <div class="num">Schritt 6</div>
+      <h2>Auswertung ansehen</h2>
+      <p>Unter <b>Data Analysis</b> siehst du, wie viel du gearbeitet hast, wie lang deine Pausen waren und wie gut du dich konzentriert hast.</p>
+      <ul>
+        <li>Wähle oben einen Zeitraum, zum Beispiel <b>Last Week</b>.</li>
+        <li>Unter <b>Performance Charts</b> siehst du, zu welcher Uhrzeit du am besten arbeitest.</li>
+      </ul>
+    </div>
+    <figure><img src="img/charts.png" alt="Diagramm: durchschnittlicher Score nach Uhrzeit" loading="lazy"></figure>
+  </div>
+
+  <div class="step" id="einstellungen">
+    <div>
+      <div class="num">Schritt 7</div>
+      <h2>Einstellungen</h2>
+      <p>Unter <b>Settings</b> legst du fest, nach wie vielen Minuten dich FlowTracker an eine Pause erinnert. Außerdem kannst du deine eigenen Aktivitäten, Themen und Events anlegen.</p>
+    </div>
+    <figure><img src="img/einstellungen.png" alt="Einstellungen mit aufklappbaren Bereichen" loading="lazy"></figure>
+  </div>
+
+  <p class="note">Die Bilder zeigen eine Vorschau mit Beispieldaten. Unter Windows sieht FlowTracker ganz ähnlich aus.</p>
+
+  <section class="contact" id="kontakt">
+    <p>Etwas unklar? Schreib mir:</p>
+    <a class="mail" href="mailto:ft@tilmangluecklich.de?subject=FlowTracker%20Frage">ft@tilmangluecklich.de</a>
+  </section>
+</main>
+
+<footer><div class="foot-inner">
+  <span>FlowTracker · <a href="mailto:ft@tilmangluecklich.de">ft@tilmangluecklich.de</a></span>
+  <span><a href="./">Download</a> · <a href="https://github.com/Til-G-man/FlowTracker">Quellcode auf GitHub</a></span>
+</div></footer>
+</body>
+</html>
