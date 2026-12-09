@@ -35,7 +35,7 @@ button opens the download page instead) and the installer's autostart option on 
 
 The public website lives in `docs/` (German: download, Anleitung, Wissen) and is served by GitHub Pages:
 **Settings → Pages → Source: Deploy from a branch → `main` / `/docs`**.
-The download button always points to the newest release's `FlowTracker-Setup.exe`.
+The download buttons always point to the newest release (Windows, Mac Apple chip/Intel, Linux). The big button picks the visitor's system; platforms missing from the newest release show "bald verfügbar".
 
 ## Weiterentwickeln (lokal testen, dann veröffentlichen)
 
