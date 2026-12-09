@@ -1,0 +1,22 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "FlowTracker (Testdaten)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/main.py",
+            "cwd": "${workspaceFolder}",
+            "env": { "FLOWTRACKER_DATEN": "${env:APPDATA}\\FlowTracker-Test" },
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "FlowTracker (echte Daten)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/main.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        }
+    ]
+}

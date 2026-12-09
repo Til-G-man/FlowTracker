@@ -303,3 +303,97 @@ def generate_charts(datei_kommentare, datei_aktivitaeten, start_date="", end_dat
         ax3.set_title("Avg Score by Day of Week [Weighted]", fontsize=10, pad=10)
 
     return fig
+
+def get_monatsverlauf(datei_kommentare, datei_aktivitaeten, start, ende):
+    """Konzentration (gewichteter Ø-Score) und Fokuszeit pro Tag von 'start' bis 'ende' (date-Objekte, inklusive).
+
+    Liefert eine Liste von Tagen: {"datum": date, "score": float|None, "minuten": float}
+    """
+    start_s, ende_s = start.strftime("%Y-%m-%d"), ende.strftime("%Y-%m-%d")
+    session_datum = {}
+    if os.path.exists(datei_kommentare):
+        with open(datei_kommentare, "r", encoding="utf-8") as f:
+            for row in csv.reader(f):
+                if len(row) >= 3 and _datum_im_zeitraum(row[1], start_s, ende_s):
+                    session_datum[row[0]] = row[1]
+
+    tage = {}
+    if os.path.exists(datei_aktivitaeten):
+        with open(datei_aktivitaeten, "r", encoding="utf-8") as f:
+            for row in csv.reader(f):
+                if len(row) < 6 or row[0] not in session_datum or "productivity" not in row[1].lower():
+                    continue
+                try:
+                    dauer = float(row[3])
+                except ValueError:
+                    dauer = 0.0
+                t = tage.setdefault(session_datum[row[0]], {"minuten": 0.0, "score_gewicht": 0.0, "gewicht": 0.0})
+                t["minuten"] += dauer
+                if row[4]:
+                    try:
+                        score = float(row[4])
+                    except ValueError:
+                        continue
+                    w = dauer if dauer > 0 else 1.0
+                    t["score_gewicht"] += score * w
+                    t["gewicht"] += w
+
+    ergebnis = []
+    tag = start
+    while tag <= ende:
+        t = tage.get(tag.strftime("%Y-%m-%d"))
+        ergebnis.append({
+            "datum": tag,
+            "score": (t["score_gewicht"] / t["gewicht"]) if t and t["gewicht"] > 0 else None,
+            "minuten": t["minuten"] if t else 0.0,
+        })
+        tag += timedelta(days=1)
+    return ergebnis
+
+
+def generate_monthly_chart(datei_kommentare, datei_aktivitaeten, start, ende, titel=""):
+    """Zwei Diagramme übereinander: oben die Konzentration pro Tag, unten die Fokuszeit pro Tag."""
+    import matplotlib.dates as mdates
+
+    tage = get_monatsverlauf(datei_kommentare, datei_aktivitaeten, start, ende)
+    fig = Figure(figsize=(5, 7), dpi=100)
+    fig.subplots_adjust(hspace=0.45, top=0.92, bottom=0.12, left=0.14, right=0.96)
+    ax1 = fig.add_subplot(211)
+    ax2 = fig.add_subplot(212, sharex=ax1)
+
+    mit_score = [t for t in tage if t["score"] is not None]
+    ax1.set_title(f"Concentration per Day{(' – ' + titel) if titel else ''}", fontsize=10, pad=10)
+    if mit_score:
+        x = [t["datum"] for t in mit_score]
+        y = [t["score"] for t in mit_score]
+        ax1.plot(x, y, marker='o', linestyle='-', color='tab:blue', linewidth=2, markersize=6)
+        # Durchschnitt gewichtet nach Fokuszeit, als ruhige Referenzlinie
+        gew = [max(t["minuten"], 1.0) for t in mit_score]
+        schnitt = sum(s * w for s, w in zip(y, gew)) / sum(gew)
+        ax1.axhline(schnitt, color='gray', linestyle='--', linewidth=1)
+        ax1.annotate(f"Ø {schnitt:.1f}", xy=(0, schnitt), xycoords=('axes fraction', 'data'),
+                     xytext=(3, 4), textcoords='offset points', ha='left', fontsize=8, color='#555',
+                     bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.8))
+    else:
+        ax1.text(0.5, 0.5, "No rated focus phases in this period", ha='center', va='center', transform=ax1.transAxes)
+    ax1.set_ylabel("Weighted Average Score", fontsize=8)
+    ax1.set_ylim(0.5, 5.5)
+    ax1.grid(True, linestyle='--', alpha=0.5)
+
+    ax2.set_title("Focus Time per Day", fontsize=10, pad=10)
+    ax2.bar([t["datum"] for t in tage], [t["minuten"] / 60 for t in tage], width=0.7, color='tab:blue', alpha=0.45)
+    ax2.set_ylabel("Hours", fontsize=8)
+    ax2.grid(True, axis='y', linestyle='--', alpha=0.5)
+    if not any(t["minuten"] for t in tage):
+        ax2.text(0.5, 0.5, "No focus time in this period", ha='center', va='center', transform=ax2.transAxes)
+        ax2.set_ylim(0, 1)
+
+    links = datetime(start.year, start.month, start.day) - timedelta(hours=14)
+    rechts = datetime(ende.year, ende.month, ende.day) + timedelta(hours=14)
+    ax2.set_xlim(links, rechts)
+    ax2.xaxis.set_major_locator(mdates.DayLocator(interval=max(1, len(tage) // 8)))
+    ax2.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m."))
+    for ax in (ax1, ax2):
+        ax.tick_params(labelsize=8)
+    ax1.tick_params(labelbottom=True)
+    return fig
