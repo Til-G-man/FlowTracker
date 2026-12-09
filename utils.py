@@ -1,5 +1,6 @@
 import os
 import ctypes
+import sys
 
 def lese_textdatei(dateiname):
     if not os.path.exists(dateiname): return []
@@ -11,6 +12,8 @@ def schreibe_textdatei(dateiname, liste):
         for item in liste: f.write(f"{item}\n")
 
 def hole_aktives_fenster_info():
+    if sys.platform != "win32":
+        return "Unbekannt", "Nur unter Windows"
     try:
         hwnd = ctypes.windll.user32.GetForegroundWindow()
         if not hwnd: return "Unbekannt", "Desktop / Unbekannt"

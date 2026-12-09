@@ -14,6 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import config_manager as cm
 import utils
+import plattform
 import todo_manager as tm
 
 FARBE_AKTIV = "#dbe9ff"
@@ -58,7 +59,7 @@ def oeffne_link(link):
         if re.match(r"^[a-z]+://", link, re.I) or link.lower().startswith("www."):
             webbrowser.open(link if "://" in link else "https://" + link)
         elif os.path.exists(link):
-            os.startfile(link)  # Windows: Datei/Ordner mit Standardprogramm öffnen
+            plattform.oeffne_datei(link)  # Datei/Ordner mit Standardprogramm öffnen
         else:
             messagebox.showwarning("Link", f"File or folder not found:\n{link}")
     except Exception as e:
@@ -585,8 +586,9 @@ class TodoUIMixin:
         knoepfe.pack(fill=tk.X, padx=10, pady=(0, 10))
         tk.Button(knoepfe, text="💾 Save", bg="lightgreen", width=10, command=speichern).pack(side=tk.RIGHT)
         tk.Button(knoepfe, text="Cancel", width=8, command=top.destroy).pack(side=tk.RIGHT, padx=5)
-        tk.Label(knoepfe, text="Ctrl+Enter = save", fg=FARBE_GRAU, font=("Helvetica", 8)).pack(side=tk.LEFT)
-        txt.bind("<Control-Return>", speichern)
+        tk.Label(knoepfe, text=plattform.SPEICHERN_TEXT, fg=FARBE_GRAU, font=("Helvetica", 8)).pack(side=tk.LEFT)
+        for kuerzel in plattform.SPEICHERN_KUERZEL:
+            txt.bind(kuerzel, speichern)
         top.bind("<Escape>", lambda e: top.destroy())
 
         # neben dem Mauszeiger öffnen, aber auf dem Bildschirm bleiben
@@ -932,7 +934,7 @@ class TodoUIMixin:
         self.todo_tree.tag_configure("heute", foreground="#1E6FD9")
         self.todo_tree.bind("<Double-1>", self._todo_seite_doppelklick)
         self.todo_tree.bind("<Button-1>", self._todo_seite_klick)
-        self.todo_tree.bind("<Button-3>", self._todo_seite_rechtsklick)
+        plattform.binde_rechtsklick(self.todo_tree, self._todo_seite_rechtsklick)
         self.todo_tree.bind("<Delete>", lambda e: self._todo_seite_aktion("delete"))
 
         # --- Reiter "Done"
@@ -1327,7 +1329,7 @@ class TodoUIMixin:
         lbl.bind("<Double-1>", lambda e: self.oeffne_todo_dialog(tm.hole_todo(todo["id"])))
 
         for w in (zeile, lbl):
-            w.bind("<Button-3>", lambda e: self._todo_kontextmenue(e, todo["id"]))
+            plattform.binde_rechtsklick(w, lambda e: self._todo_kontextmenue(e, todo["id"]))
         infos = []
         if todo.get("tags"):
             infos.append(", ".join(todo["tags"]))

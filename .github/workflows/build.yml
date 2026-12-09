@@ -61,13 +61,146 @@ jobs:
           name: FlowTracker-Setup
           path: Output/*
 
+  build-macos:
+    name: macOS app (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest       # Apple Silicon (M1/M2/M3/M4)
+            arch: apple-silicon
+          - runner: macos-15-intel     # ältere Macs mit Intel-Prozessor
+            arch: intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set version from tag
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="$GITHUB_REF_NAME"; else V="v0.0.0"; fi
+          echo "__version__ = \"$V\"" > version.py
+          echo "APP_VERSION=${V#v}" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+          python -c "import tkinter; print('Tk', tkinter.TkVersion)"
+
+      - name: Build app with PyInstaller
+        run: >
+          pyinstaller --noconfirm --windowed --onedir --name FlowTracker
+          --osx-bundle-identifier de.flowtracker.app
+          --hidden-import=matplotlib.backends.backend_tkagg
+          main.py
+
+      - name: Smoke test (app must start and keep running)
+        env:
+          FLOWTRACKER_DATEN: ${{ runner.temp }}/testdaten
+        run: |
+          dist/FlowTracker.app/Contents/MacOS/FlowTracker > start.log 2>&1 &
+          PID=$!
+          sleep 20
+          cat start.log
+          kill -0 $PID || { echo "App ist beim Start abgestuerzt"; exit 1; }
+          kill $PID
+
+      - name: Pack app
+        run: |
+          mkdir -p Output
+          ditto -c -k --keepParent dist/FlowTracker.app "Output/FlowTracker-macOS-${{ matrix.arch }}.zip"
+          cd Output && shasum -a 256 *.zip > "FlowTracker-macOS-${{ matrix.arch }}.zip.sha256"
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlowTracker-macOS-${{ matrix.arch }}
+          path: Output/*
+
+  build-linux:
+    name: Linux app
+    # Ältere Ubuntu-Version, damit die App auch auf älteren Linux-Systemen läuft
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set version from tag
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="$GITHUB_REF_NAME"; else V="v0.0.0"; fi
+          echo "__version__ = \"$V\"" > version.py
+          echo "APP_VERSION=${V#v}" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk tk-dev xvfb
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+          python -c "import tkinter; print('Tk', tkinter.TkVersion)"
+
+      - name: Build app with PyInstaller
+        run: >
+          pyinstaller --noconfirm --windowed --onedir --name FlowTracker
+          --hidden-import=matplotlib.backends.backend_tkagg
+          main.py
+
+      - name: Smoke test (app must start and keep running)
+        env:
+          FLOWTRACKER_DATEN: ${{ runner.temp }}/testdaten
+        run: |
+          set +e
+          xvfb-run -a timeout 20 dist/FlowTracker/FlowTracker
+          CODE=$?
+          # 124 = nach 20 s von timeout beendet, d. h. die App lief
+          if [ "$CODE" != "124" ]; then echo "App ist beim Start abgestuerzt (Code $CODE)"; exit 1; fi
+
+      - name: Pack app
+        run: |
+          mkdir -p Output
+          cp packaging/linux/install.sh dist/FlowTracker/
+          chmod +x dist/FlowTracker/install.sh
+          tar -C dist -czf Output/FlowTracker-Linux.tar.gz FlowTracker
+          cd Output && sha256sum FlowTracker-Linux.tar.gz > FlowTracker-Linux.tar.gz.sha256
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlowTracker-Linux
+          path: Output/*
+
+  release:
+    name: Publish GitHub release
+    needs: [build-windows, build-macos, build-linux]
+    # Windows ist Pflicht (Auto-Update!). Wenn Mac oder Linux scheitern,
+    # erscheint das Release trotzdem – nur ohne diese Dateien.
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build-windows.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all builds
+        uses: actions/download-artifact@v4
+        with:
+          path: Output
+          merge-multiple: true
+
+      - name: List files
+        run: ls -la Output
+
       - name: Publish GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            Output/FlowTracker-Setup.exe
-            Output/FlowTracker-Setup.exe.sha256
+          files: Output/*
           generate_release_notes: true
           prerelease: false
           make_latest: true

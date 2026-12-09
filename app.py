@@ -6,6 +6,7 @@ import config_manager as cm
 import utils
 import analytics
 import updater
+import plattform
 import webbrowser
 from tkinter import colorchooser
 import todo_manager as tm
@@ -14,11 +15,6 @@ from todo_ui import TodoUIMixin, Kalender, enter_loest_aus
 
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
-try:
-    from plyer import notification
-    PLYER_INSTALLIERT = True
-except: 
-    PLYER_INSTALLIERT = False
 
 SCORE_MIN = 1
 SCORE_MAX = 5
@@ -129,6 +125,8 @@ class FlowTrackerApp(TodoUIMixin):
     def _arbeitsbereich(self):
         """Freie Bildschirmfläche ohne Taskleiste: (links, oben, breite, hoehe)."""
         try:
+            if not plattform.IST_WINDOWS:
+                raise OSError
             import ctypes
             from ctypes import wintypes
             rect = wintypes.RECT()
@@ -136,9 +134,13 @@ class FlowTrackerApp(TodoUIMixin):
                 return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
         except Exception:
             pass
-        return 0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight() - 60
+        # macOS: oben Menüleiste (~25 px), unten evtl. Dock; Linux: Panels
+        oben = 25 if plattform.IST_MAC else 0
+        return 0, oben, self.root.winfo_screenwidth(), self.root.winfo_screenheight() - oben - 80
 
     def _pruefe_bildschirmsperre(self):
+        if not plattform.IST_WINDOWS:
+            return plattform.bildschirm_gesperrt()
         try:
             import ctypes
             h_desktop = ctypes.windll.user32.OpenInputDesktop(0, False, 0x0100)
@@ -580,7 +582,8 @@ class FlowTrackerApp(TodoUIMixin):
                 "aktivitaetentracker": "Window Activity",
             }
             hinweise = {
-                "aktivitaetentracker": "Tracks active windows & application titles",
+                "aktivitaetentracker": "Tracks active windows & application titles"
+                                       + ("" if plattform.IST_WINDOWS else " (Windows only)"),
                 "pausen_alarm": "What the taskbar icon does when it is time for a break",
             }
 
@@ -1266,14 +1269,10 @@ class FlowTrackerApp(TodoUIMixin):
                 if self.einstellungen.get("pausenbenachrichtigung", True):
                     self.lbl_msg.config(text="⏰ Time for a break!")
                     self.starte_pausen_alarm()
-                    if PLYER_INSTALLIERT:
-                        try:
-                            notification.notify(title="Flow Tracker", message="Time for a break!", timeout=10)
-                        except Exception:
-                            pass
+                    plattform.benachrichtigung("Flow Tracker", "Time for a break!")
                 self.erinnerung_gesendet = True
                 
-            if self.einstellungen.get("aktivitaetentracker", True) and not self.ist_gesperrt:
+            if self.einstellungen.get("aktivitaetentracker", True) and not self.ist_gesperrt and plattform.IST_WINDOWS:
                 p, t = utils.hole_aktives_fenster_info()
                 self.fenster_zeiten[(p, t)] = self.fenster_zeiten.get((p, t), 0) + 1
         except Exception:

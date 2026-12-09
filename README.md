@@ -1,6 +1,6 @@
 # FlowTracker
 
-Track your focus sessions, breaks and productivity on Windows. All data stays on your computer
+Track your focus sessions, breaks and productivity on Windows, macOS and Linux. All data stays on your computer
 (`%APPDATA%\FlowTracker`).
 
 ## Download
@@ -11,6 +11,25 @@ If Windows shows "Windows protected your PC", click **More info → Run anyway**
 (the app is free and has no paid code-signing certificate).
 
 Updates: FlowTracker shows an **Update** button on its home screen when a new version is available.
+
+### macOS and Linux (beta)
+
+- **Mac with Apple chip (M1–M4):** [FlowTracker-macOS-apple-silicon.zip](https://github.com/Til-G-man/FlowTracker/releases/latest/download/FlowTracker-macOS-apple-silicon.zip)
+- **Mac with Intel chip:** [FlowTracker-macOS-intel.zip](https://github.com/Til-G-man/FlowTracker/releases/latest/download/FlowTracker-macOS-intel.zip)
+- **Linux (64-bit):** [FlowTracker-Linux.tar.gz](https://github.com/Til-G-man/FlowTracker/releases/latest/download/FlowTracker-Linux.tar.gz)
+
+**Mac:** unzip, drag `FlowTracker.app` into *Applications* and open it. Because the app is not signed
+by Apple, macOS blocks it the first time: open **System Settings → Privacy & Security**, scroll down and
+click **Open Anyway** (or run `xattr -cr /Applications/FlowTracker.app` in Terminal once).
+Data is stored in `~/Library/Application Support/FlowTracker`.
+
+**Linux:** `tar -xzf FlowTracker-Linux.tar.gz`, then start `FlowTracker/FlowTracker`.
+`FlowTracker/install.sh` adds a start menu entry (`--autostart` also starts it at login).
+Data is stored in `~/.local/share/FlowTracker`.
+
+Not available on macOS/Linux yet: the "Window Activity" tracker, automatic updates (the Update
+button opens the download page instead) and the installer's autostart option on Mac
+(add it via *System Settings → General → Login Items*).
 
 ## Website
 
