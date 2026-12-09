@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FlowTracker – Fokus und Pausen im Blick</title>
-<meta name="description" content="FlowTracker misst deine Fokuszeiten und Pausen und zeigt dir, wann du am besten arbeitest. Kostenlos für Windows.">
+<meta name="description" content="FlowTracker misst deine Fokuszeiten und Pausen und zeigt dir, wann du am besten arbeitest. Kostenlos für Windows, Mac und Linux.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -24,6 +24,14 @@
     <a id="dl" class="btn" href="https://github.com/Til-G-man/FlowTracker/releases/latest/download/FlowTracker-Setup.exe" download>⬇ Kostenlos herunterladen</a>
     <div class="meta" id="ver">Für Windows 10 und 11 · kostenlos · ohne Konto</div>
 
+    <div class="platforms" aria-label="Download für andere Systeme">
+      <a class="plat" data-os="win" data-asset="FlowTracker-Setup.exe" href="https://github.com/Til-G-man/FlowTracker/releases/latest/download/FlowTracker-Setup.exe" download><b>Windows</b><span>10 und 11</span></a>
+      <a class="plat" data-os="mac-arm" data-asset="FlowTracker-macOS-apple-silicon.zip" href="https://github.com/Til-G-man/FlowTracker/releases/latest/download/FlowTracker-macOS-apple-silicon.zip" download><b>Mac mit Apple-Chip</b><span>M1, M2, M3, M4</span></a>
+      <a class="plat" data-os="mac-intel" data-asset="FlowTracker-macOS-intel.zip" href="https://github.com/Til-G-man/FlowTracker/releases/latest/download/FlowTracker-macOS-intel.zip" download><b>Mac mit Intel-Chip</b><span>ältere Macs</span></a>
+      <a class="plat" data-os="linux" data-asset="FlowTracker-Linux.tar.gz" href="https://github.com/Til-G-man/FlowTracker/releases/latest/download/FlowTracker-Linux.tar.gz" download><b>Linux</b><span>64-Bit</span></a>
+    </div>
+    <p class="meta small">Welcher Mac? Apfel-Menü → <b>Über diesen Mac</b>: Steht dort „Chip Apple M…“, nimm Apple-Chip, steht dort „Prozessor Intel…“, nimm Intel.</p>
+
     <div class="hero-shot"><img src="img/home.png" alt="Startbildschirm von FlowTracker" width="420"></div>
   </div>
 
@@ -36,18 +44,42 @@
 
   <section class="narrow">
     <h2>Installation</h2>
+
+    <h3 id="windows">Windows</h3>
     <ol class="steps">
-      <li>Klicke oben auf <b>Kostenlos herunterladen</b> und öffne <code>FlowTracker-Setup.exe</code>.</li>
+      <li>Lade <code>FlowTracker-Setup.exe</code> herunter und öffne die Datei.</li>
       <li>Falls Windows „Der Computer wurde durch Windows geschützt“ anzeigt: <b>Weitere Informationen</b> → <b>Trotzdem ausführen</b>. Das erscheint, weil FlowTracker eine kostenlose App ohne kostenpflichtiges Signatur-Zertifikat ist.</li>
       <li>Klicke dich durch den Installer. Admin-Rechte brauchst du nicht.</li>
     </ol>
+
+    <h3 id="mac">Mac</h3>
+    <ol class="steps">
+      <li>Lade die passende ZIP-Datei herunter (Apple-Chip oder Intel) und öffne sie per Doppelklick.</li>
+      <li>Ziehe <code>FlowTracker.app</code> in den Ordner <b>Programme</b> und öffne die App.</li>
+      <li>Beim ersten Start blockiert macOS die App, weil sie nicht von Apple signiert ist. Öffne dann <b>Systemeinstellungen</b> → <b>Datenschutz &amp; Sicherheit</b>, scrolle nach unten und klicke bei FlowTracker auf <b>Dennoch öffnen</b>. Danach startet die App ganz normal.</li>
+    </ol>
+    <p class="note">Klappt das nicht, hilft einmalig im Terminal: <code>xattr -cr /Applications/FlowTracker.app</code></p>
+
+    <h3 id="linux">Linux</h3>
+    <ol class="steps">
+      <li>Lade <code>FlowTracker-Linux.tar.gz</code> herunter und entpacke es, z.&nbsp;B. mit <code>tar -xzf FlowTracker-Linux.tar.gz</code>.</li>
+      <li>Starte <code>FlowTracker/FlowTracker</code>.</li>
+      <li>Optional: <code>FlowTracker/install.sh</code> legt einen Eintrag im Startmenü an, mit <code>--autostart</code> startet FlowTracker zusätzlich beim Anmelden.</li>
+    </ol>
+    <p class="note">Auf Mac und Linux sind noch nicht alle Funktionen dabei: Die Fenster-Aktivität fehlt, und Updates lädst du hier auf der Seite herunter statt mit einem Klick in der App.</p>
+
     <p>Neue Versionen erkennt FlowTracker selbst: Auf dem Startbildschirm erscheint dann ein <b>Update</b>-Knopf. Deine Daten bleiben erhalten.</p>
     <p><a class="btn-secondary" href="tutorial.html">So funktioniert FlowTracker →</a></p>
   </section>
 
   <section class="narrow">
     <h2>Deine Daten bleiben bei dir</h2>
-    <p>Alles, was FlowTracker aufzeichnet, liegt nur auf deinem Computer in <code>%APPDATA%\FlowTracker</code>. Nichts wird hochgeladen.</p>
+    <p>Alles, was FlowTracker aufzeichnet, liegt nur auf deinem Computer. Nichts wird hochgeladen.</p>
+    <ul class="paths">
+      <li>Windows: <code>%APPDATA%\FlowTracker</code></li>
+      <li>Mac: <code>~/Library/Application Support/FlowTracker</code></li>
+      <li>Linux: <code>~/.local/share/FlowTracker</code></li>
+    </ul>
   </section>
 
   <section id="kontakt" class="contact">
@@ -63,20 +95,59 @@
 
 <script>
   (function () {
-    var p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent;
     var dl = document.getElementById('dl');
-    if (/mac|iphone|ipad|linux|android|x11/i.test(p)) {
-      var name = /mac|iphone|ipad/i.test(p) ? 'macOS' : 'Linux';
-      document.getElementById('ver').innerHTML = 'Aktuell nur für Windows 10 und 11. Eine ' + name +
-        '-Version ist geplant. <a href="' + dl.href + '">Trotzdem für Windows herunterladen</a>';
-      dl.textContent = 'Für ' + name + ' bald verfügbar';
-      dl.classList.add('disabled');
+    var ver = document.getElementById('ver');
+    var plats = document.querySelectorAll('.plat');
+    var info = {
+      'win':       { name: 'Windows',            meta: 'Für Windows 10 und 11' },
+      'mac-arm':   { name: 'Mac (Apple-Chip)',   meta: 'Für Macs mit Apple-Chip (M1 bis M4)' },
+      'mac-intel': { name: 'Mac (Intel)',        meta: 'Für Macs mit Intel-Prozessor' },
+      'linux':     { name: 'Linux',              meta: 'Für Linux (64-Bit)' }
+    };
+    var os = 'win', tag = '';
+
+    function choose(id) {
+      os = id;
+      var a = document.querySelector('.plat[data-os="' + id + '"]');
+      dl.href = a.href;
+      dl.textContent = '⬇ Kostenlos für ' + info[id].name + ' herunterladen';
+      if (a.classList.contains('disabled')) {
+        dl.classList.add('disabled');
+        dl.textContent = 'Für ' + info[id].name + ' bald verfügbar';
+      } else {
+        dl.classList.remove('disabled');
+      }
+      for (var i = 0; i < plats.length; i++) plats[i].classList.toggle('current', plats[i] === a);
+      ver.textContent = (tag ? 'Version ' + tag + ' · ' : '') + info[id].meta + ' · kostenlos · ohne Konto';
     }
+
+    var p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent;
+    if (/mac/i.test(p)) os = 'mac-arm';
+    else if (/linux|x11/i.test(p) && !/android/i.test(navigator.userAgent)) os = 'linux';
+    choose(os);
+
+    // Chrome/Edge verraten auf dem Mac den Prozessor; Safari nicht (dann bleibt Apple-Chip).
+    if (os === 'mac-arm' && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+      navigator.userAgentData.getHighEntropyValues(['architecture'])
+        .then(function (v) { if (v.architecture === 'x86') choose('mac-intel'); })
+        .catch(function () {});
+    }
+
+    // Neueste Version anzeigen; Systeme ohne Datei im neuesten Release als "bald verfügbar" markieren.
     fetch('https://api.github.com/repos/Til-G-man/FlowTracker/releases/latest')
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
-        if (d && d.tag_name && !dl.classList.contains('disabled'))
-          document.getElementById('ver').textContent = 'Version ' + d.tag_name.replace(/^v/, '') + ' · Windows 10 und 11 · kostenlos · ohne Konto';
+        if (!d || !d.assets) return;
+        tag = (d.tag_name || '').replace(/^v/, '');
+        var names = d.assets.map(function (x) { return x.name; });
+        for (var i = 0; i < plats.length; i++) {
+          if (names.indexOf(plats[i].getAttribute('data-asset')) < 0) {
+            plats[i].classList.add('disabled');
+            plats[i].removeAttribute('href');
+            plats[i].querySelector('span').textContent = 'bald verfügbar';
+          }
+        }
+        choose(os);
       })
       .catch(function () {});
   })();
