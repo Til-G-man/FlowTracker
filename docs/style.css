@@ -122,3 +122,7 @@ footer a { color: var(--muted); }
   .step { grid-template-columns: 1fr; gap: 20px; }
   .hero { padding-top: 56px; }
 }
+
+/* Mac "Open Anyway" guide (index.html) */
+.mac-guide .step { grid-template-columns: 1fr; gap: 16px; padding: 28px 0; }
+.mac-guide .step:last-of-type { border-bottom: 1px solid var(--line); }

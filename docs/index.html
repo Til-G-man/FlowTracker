@@ -58,7 +58,7 @@
       <li>Ziehe <code>FlowTracker.app</code> in den Ordner <b>Programme</b> und öffne die App.</li>
       <li>Beim ersten Start blockiert macOS die App, weil sie nicht von Apple signiert ist. Öffne dann <b>Systemeinstellungen</b> → <b>Datenschutz &amp; Sicherheit</b>, scrolle nach unten und klicke bei FlowTracker auf <b>Dennoch öffnen</b>. Danach startet die App ganz normal.</li>
     </ol>
-    <p class="note">Klappt das nicht, hilft einmalig im Terminal: <code>xattr -cr /Applications/FlowTracker.app</code></p>
+    <p class="note">Schritt für Schritt mit Bildern: <a href="#mac-open-anyway">Mac guide: open FlowTracker anyway</a>. Klappt das nicht, hilft einmalig im Terminal: <code>xattr -cr /Applications/FlowTracker.app</code></p>
 
     <h3 id="linux">Linux</h3>
     <ol class="steps">
@@ -70,6 +70,41 @@
 
     <p>Neue Versionen erkennt FlowTracker selbst: Auf dem Startbildschirm erscheint dann ein <b>Update</b>-Knopf. Deine Daten bleiben erhalten.</p>
     <p><a class="btn-secondary" href="tutorial.html">So funktioniert FlowTracker →</a></p>
+  </section>
+
+  <section id="mac-open-anyway" class="narrow mac-guide" lang="en">
+    <h2>Mac: “FlowTracker” Not Opened? Here’s how to open it anyway</h2>
+    <p>The first time you start FlowTracker, macOS shows the warning <b>“FlowTracker” Not Opened</b> („FlowTracker“ nicht geöffnet). This happens because FlowTracker is a free app that is not signed by Apple. You only need to allow it once. The German macOS labels are shown in parentheses.</p>
+
+    <div class="step">
+      <div><div class="num">Step 1</div>
+        <p>In the warning, click <b>Done</b> (Fertig). Do <b>not</b> click <b>Move to Trash</b> (In den Papierkorb legen).</p></div>
+      <figure><img src="img/mac/1-done.svg" alt="Warning dialog “FlowTracker” Not Opened with the Done (Fertig) button highlighted" loading="lazy"></figure>
+    </div>
+
+    <div class="step">
+      <div><div class="num">Step 2</div>
+        <p>Click the <b>Apple menu</b> (Apfel-Menü) in the top left corner of the screen and choose <b>System Settings</b> (Systemeinstellungen).</p></div>
+      <figure><img src="img/mac/2-system-settings.svg" alt="Apple menu with System Settings (Systemeinstellungen) highlighted" loading="lazy"></figure>
+    </div>
+
+    <div class="step">
+      <div><div class="num">Step 3</div>
+        <p>In the sidebar, click <b>Privacy &amp; Security</b> (Datenschutz &amp; Sicherheit). Scroll down to <b>Security</b> (Sicherheit). Next to “FlowTracker was blocked to protect your Mac” („FlowTracker“ wurde blockiert …), click <b>Open Anyway</b> (Dennoch öffnen).</p>
+        <p class="tip">The button only appears for about an hour after the warning. If you don’t see it, open FlowTracker once more, click <b>Done</b> (Fertig) and come back here.</p></div>
+      <figure><img src="img/mac/3-open-anyway.svg" alt="System Settings, Privacy &amp; Security (Datenschutz &amp; Sicherheit), with the Open Anyway (Dennoch öffnen) button highlighted" loading="lazy"></figure>
+    </div>
+
+    <div class="step">
+      <div><div class="num">Step 4</div>
+        <p>Enter your Mac password (or use Touch ID) and click <b>Modify Settings</b> (Einstellungen ändern). When macOS asks one last time, click <b>Open Anyway</b> (Dennoch öffnen). From now on FlowTracker starts normally.</p></div>
+      <figure><img src="img/mac/4-confirm.svg" alt="Password dialog, then a dialog with the Open Anyway (Dennoch öffnen) button highlighted" loading="lazy"></figure>
+    </div>
+
+    <h3>Alternative: Terminal</h3>
+    <p>If the button doesn’t show up, open <b>Terminal</b> (Programme → Dienstprogramme → Terminal / Applications → Utilities → Terminal), paste this line and press Return:</p>
+    <p><code>xattr -dr com.apple.quarantine /Applications/FlowTracker.app</code></p>
+    <p class="note">This removes the download mark from FlowTracker only. Afterwards, open FlowTracker as usual. The pictures above are simplified illustrations, not Apple screenshots; your Mac may look slightly different depending on the macOS version.</p>
   </section>
 
   <section class="narrow">
