@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, Helvetica, Arial, sans-serif" role="img" aria-label="macOS warning dialog with the Done button highlighted">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7aa7d9"/><stop offset="1" stop-color="#b9a4d8"/></linearGradient><filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000" flood-opacity=".25"/></filter></defs>
+<rect width="640" height="400" fill="url(#bg)"/>
+<rect x="170" y="30" width="300" height="340" rx="22" fill="#f4f4f6" filter="url(#sh)"/>
+<circle cx="214" cy="84" r="26" fill="#6b6f76"/><circle cx="214" cy="84" r="17" fill="#c9ccd1"/><circle cx="214" cy="84" r="8" fill="#6b6f76"/>
+<path d="M234 92 l14 26 h-28 z" fill="#f5c400" stroke="#c99a00" stroke-width="1.5" stroke-linejoin="round"/><text x="234" y="115" font-size="14" font-weight="700" text-anchor="middle" fill="#222">!</text>
+<circle cx="446" cy="56" r="11" fill="#e3e3e6"/><text x="446" y="61" font-size="13" text-anchor="middle" fill="#555">?</text>
+<text x="192" y="150" font-size="15" font-weight="700" fill="#1d1d1f">“FlowTracker” Not Opened</text>
+<text font-size="12.5" fill="#333"><tspan x="192" y="176">Apple could not verify “FlowTracker” is free</tspan><tspan x="192" y="194">of malware that may harm your Mac or</tspan><tspan x="192" y="212">compromise your privacy.</tspan></text>
+<rect x="188" y="244" width="264" height="34" rx="17" fill="#1a6ae6"/>
+<text x="320" y="266" font-size="13" text-anchor="middle" fill="#fff">Move to Trash</text>
+<rect x="188" y="288" width="264" height="34" rx="17" fill="#e1e1e5"/>
+<text x="320" y="310" font-size="13" text-anchor="middle" fill="#1d1d1f">Done</text>
+<rect x="182" y="282" width="276" height="46" rx="23" fill="none" stroke="#ff7a00" stroke-width="4"/>
+<path d="M462 305 L500 305" stroke="#ff7a00" stroke-width="4"/>
+<rect x="500" y="286" width="126" height="40" rx="10" fill="#ff7a00"/>
+<text x="563" y="304" font-size="13" font-weight="700" text-anchor="middle" fill="#fff">Click “Done”</text>
+<text x="563" y="319" font-size="11.5" text-anchor="middle" fill="#fff">(Fertig)</text>
+<text x="14" y="390" font-size="10" fill="#fff" opacity=".85">Illustration, not an Apple screenshot</text>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, Helvetica, Arial, sans-serif" role="img" aria-label="Confirmation dialog asking for the password, then Open Anyway">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7aa7d9"/><stop offset="1" stop-color="#b9a4d8"/></linearGradient><filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000" flood-opacity=".25"/></filter></defs>
+<rect width="640" height="400" fill="url(#bg)"/>
+<rect x="24" y="40" width="280" height="300" rx="20" fill="#f4f4f6" filter="url(#sh)"/>
+<rect x="144" y="62" width="40" height="40" rx="10" fill="#6b6f76"/><circle cx="164" cy="82" r="10" fill="#c9ccd1"/>
+<text font-size="12.5" text-anchor="middle" fill="#1d1d1f"><tspan x="164" y="128" font-weight="700">Privacy &amp; Security</tspan><tspan x="164" y="150" font-size="11.5" fill="#444">Enter your password to allow this.</tspan></text>
+<rect x="44" y="170" width="240" height="28" rx="7" fill="#fff" stroke="#c9c9ce"/><text x="56" y="189" font-size="12" fill="#888">Username</text>
+<rect x="44" y="206" width="240" height="28" rx="7" fill="#fff" stroke="#1a6ae6" stroke-width="2"/><text x="56" y="225" font-size="14" fill="#333">••••••••</text>
+<rect x="44" y="252" width="240" height="30" rx="15" fill="#1a6ae6"/><text x="164" y="272" font-size="12.5" text-anchor="middle" fill="#fff">Modify Settings</text>
+<rect x="44" y="290" width="240" height="30" rx="15" fill="#e1e1e5"/><text x="164" y="310" font-size="12.5" text-anchor="middle" fill="#1d1d1f">Cancel</text>
+<rect x="38" y="200" width="252" height="88" rx="14" fill="none" stroke="#ff7a00" stroke-width="4"/>
+<circle cx="24" cy="40" r="16" fill="#ff7a00"/><text x="24" y="46" font-size="16" font-weight="700" text-anchor="middle" fill="#fff">a</text>
+<rect x="336" y="40" width="280" height="300" rx="20" fill="#f4f4f6" filter="url(#sh)"/>
+<circle cx="376" cy="86" r="22" fill="#6b6f76"/><circle cx="376" cy="86" r="14" fill="#c9ccd1"/>
+<text x="356" y="140" font-size="14" font-weight="700" fill="#1d1d1f">Open “FlowTracker”?</text>
+<text font-size="11.5" fill="#333"><tspan x="356" y="164">Apple could not verify “FlowTracker” is</tspan><tspan x="356" y="180">free of malware. Open it only if you trust</tspan><tspan x="356" y="196">where it came from.</tspan></text>
+<rect x="356" y="222" width="240" height="30" rx="15" fill="#1a6ae6"/><text x="476" y="242" font-size="12.5" text-anchor="middle" fill="#fff">Open Anyway</text>
+<rect x="356" y="260" width="240" height="30" rx="15" fill="#e1e1e5"/><text x="476" y="280" font-size="12.5" text-anchor="middle" fill="#1d1d1f">Move to Trash</text>
+<rect x="356" y="298" width="240" height="30" rx="15" fill="#e1e1e5"/><text x="476" y="318" font-size="12.5" text-anchor="middle" fill="#1d1d1f">Done</text>
+<rect x="350" y="216" width="252" height="42" rx="21" fill="none" stroke="#ff7a00" stroke-width="4"/>
+<circle cx="336" cy="40" r="16" fill="#ff7a00"/><text x="336" y="46" font-size="16" font-weight="700" text-anchor="middle" fill="#fff">b</text>
+<rect x="24" y="350" width="280" height="40" rx="10" fill="#ff7a00"/>
+<text x="164" y="367" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">Password or Touch ID, then</text>
+<text x="164" y="383" font-size="11.5" text-anchor="middle" fill="#fff">“Modify Settings” (Einstellungen ändern)</text>
+<rect x="336" y="350" width="280" height="40" rx="10" fill="#ff7a00"/>
+<text x="476" y="367" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">Click “Open Anyway”</text>
+<text x="476" y="383" font-size="11.5" text-anchor="middle" fill="#fff">(Dennoch öffnen)</text>
+<text x="626" y="20" font-size="10" text-anchor="end" fill="#fff" opacity=".85">Illustration, not an Apple screenshot</text>
+</svg>
