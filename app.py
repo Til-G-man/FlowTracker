@@ -8,6 +8,7 @@ import analytics
 import updater
 import plattform
 import webbrowser
+import sph_logo
 from tkinter import colorchooser
 import todo_manager as tm
 from sperr_melder import SperrMelder
@@ -523,21 +524,21 @@ class FlowTrackerApp(TodoUIMixin):
         self.starte_update_pruefung()
 
     def baue_sph_abzeichen(self, eltern):
-        """Kleines, klickbares Abzeichen 'Student Project House · ETH Zürich'."""
-        rahmen = tk.Frame(eltern, bg=SPH_FARBE, padx=1, pady=1, cursor="hand2")
-        innen = tk.Frame(rahmen, bg="white", padx=8, pady=3, cursor="hand2")
-        innen.pack()
-        tk.Label(innen, text="Supported by", font=("Helvetica", 8), fg="#666", bg="white",
-                 cursor="hand2").pack(side=tk.LEFT)
-        tk.Label(innen, text="Student Project House", font=("Helvetica", 9, "bold"), fg=SPH_FARBE, bg="white",
-                 cursor="hand2").pack(side=tk.LEFT, padx=(4, 0))
-        tk.Label(innen, text="· ETH Zürich", font=("Helvetica", 8), fg="#666", bg="white",
-                 cursor="hand2").pack(side=tk.LEFT, padx=(3, 0))
+        """Kleines, klickbares Logo des Student Project House (öffnet die SPH-Webseite)."""
+        rahmen = tk.Frame(eltern, cursor="hand2")
+        tk.Label(rahmen, text="Supported by", font=("Helvetica", 8), fg="#666", cursor="hand2").pack(side=tk.LEFT, padx=(0, 6))
+        try:
+            self.sph_logo_bild = tk.PhotoImage(data=sph_logo.LOGO_PNG_BASE64)
+            tk.Label(rahmen, image=self.sph_logo_bild, cursor="hand2").pack(side=tk.LEFT)
+        except tk.TclError:
+            # Falls das Bild nicht geladen werden kann: Text statt Logo
+            tk.Label(rahmen, text="Student Project House · ETH Zürich", font=("Helvetica", 9, "bold"),
+                     fg=SPH_FARBE, cursor="hand2").pack(side=tk.LEFT)
 
         def oeffnen(event=None):
             webbrowser.open(SPH_URL)
 
-        for w in [rahmen, innen] + list(innen.winfo_children()):
+        for w in [rahmen] + list(rahmen.winfo_children()):
             w.bind("<Button-1>", oeffnen)
         return rahmen
 
