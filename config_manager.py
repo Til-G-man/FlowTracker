@@ -2,6 +2,7 @@ import os
 import sys
 import json
 import shutil
+import fokus_analyse
 
 lern_erinnerung_minuten = 25
 pausenbenachrichtigung = True
@@ -40,6 +41,9 @@ DATEI_EVENT_LOGS = os.path.join(BASE_DIR, "event_logs.csv")
 DATEI_TODOS = os.path.join(BASE_DIR, "todos.json")
 DATEI_TODOS_ERLEDIGT = os.path.join(BASE_DIR, "todos_erledigt.json")
 DATEI_TODO_TAGS = os.path.join(BASE_DIR, "todo_tags.txt")
+# Stichwörter für die Fokus-Auswertung des Fenster-Trackers (eins pro Zeile)
+DATEI_KAT_LERNEN = os.path.join(BASE_DIR, "fenster_lernen.txt")
+DATEI_KAT_ABLENKUNG = os.path.join(BASE_DIR, "fenster_ablenkung.txt")
 
 def _uebernehme_alte_daten():
     """Verschiebt die Daten aus dem alten Ordner (~/FlowTrackerData) einmalig nach BASE_DIR.
@@ -95,6 +99,11 @@ def init_projekt():
         (DATEI_VORLAGEN, standard_vorlagen),
         (DATEI_FAECHER, standard_faecher),
         (DATEI_EVENTS, standard_events)
+    ]
+
+    dateien_standards += [
+        (DATEI_KAT_LERNEN, "\n".join(fokus_analyse.STANDARD_LERNEN) + "\n"),
+        (DATEI_KAT_ABLENKUNG, "\n".join(fokus_analyse.STANDARD_ABLENKUNG) + "\n"),
     ]
 
     for dateipfad, inhalt in dateien_standards:
