@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 import config_manager as cm
 import utils
 import analytics
+import fokus_analyse
 import updater
 import plattform
 import webbrowser
@@ -669,6 +670,18 @@ class FlowTrackerApp(TodoUIMixin):
 
         create_accordion_section("Todo Tags", self.baue_todo_tags_settings)
 
+        def build_fenster_kategorien(parent):
+            tk.Label(parent, text="Keywords decide whether a window counts as learning or distraction.\n"
+                                  "They are matched against program name and window title (e.g. 'YouTube', 'WINWORD.EXE').\n"
+                                  "The window title is checked first, then the program. The longest match wins.\n"
+                                  "Everything else counts as neutral.",
+                     font=("Helvetica", 8), fg="gray", bg="white", justify=tk.LEFT).pack(anchor="w")
+            for titel, datei in (("Learning", cm.DATEI_KAT_LERNEN), ("Distraction", cm.DATEI_KAT_ABLENKUNG)):
+                tk.Label(parent, text=titel + ":", font=("Helvetica", 9, "bold"), bg="white",
+                         fg=fokus_analyse.FARBEN[titel]).pack(anchor="w", pady=(8, 0))
+                self.baue_listen_manager(parent, datei)
+        create_accordion_section("Focus: Window Categories", build_fenster_kategorien)
+
     def speichere_vars(self):
         neue_einstellungen = dict(self.einstellungen)
         modus_nach_text = {text: modus for modus, text in PAUSEN_ALARM_MODI.items()}
@@ -796,6 +809,9 @@ class FlowTrackerApp(TodoUIMixin):
         tab_monat = tk.Frame(analysis_nb)
         analysis_nb.add(tab_monat, text="Monthly Trend")
         self.erstelle_monats_tab(tab_monat)
+        tab_fokus = tk.Frame(analysis_nb)
+        analysis_nb.add(tab_fokus, text="Focus")
+        self.erstelle_fokus_tab(tab_fokus)
         
         stats_frame = tk.LabelFrame(tab_history, text=" Productivity Overview ", font=("Helvetica", 10, "bold"), padx=10, pady=10)
         stats_frame.pack(fill=tk.X, pady=5)
@@ -957,6 +973,7 @@ class FlowTrackerApp(TodoUIMixin):
         self._bind_mousewheel(self.chart_container, self.canvas_charts)
 
         self.aktualisiere_monats_chart()
+        self.aktualisiere_fokus_tab()
 
     # ---------- Monatsverlauf (Konzentration über einen Monat) ----------
 
@@ -1058,6 +1075,97 @@ class FlowTrackerApp(TodoUIMixin):
         canvas_fig.draw()
         canvas_fig.get_tk_widget().pack(expand=True, fill=tk.BOTH, padx=10, pady=10)
 
+
+    # ---------- Fokus (Auswertung des Fenster-Trackers) ----------
+
+    def erstelle_fokus_tab(self, tab):
+        oben = tk.Frame(tab, bg="#eef2f5", padx=8, pady=6)
+        oben.pack(side=tk.TOP, fill=tk.X)
+        self.lbl_fokus_gesamt = tk.Label(oben, text="", font=("Helvetica", 11, "bold"), bg="#eef2f5", anchor="w")
+        self.lbl_fokus_gesamt.pack(fill=tk.X)
+        self.lbl_fokus_details = tk.Label(oben, text="", font=("Helvetica", 9), bg="#eef2f5", anchor="w", justify=tk.LEFT)
+        self.lbl_fokus_details.pack(fill=tk.X)
+        self.lbl_fokus_ablenkung = tk.Label(oben, text="", font=("Helvetica", 8), fg="#B01818", bg="#eef2f5", anchor="w", justify=tk.LEFT, wraplength=470)
+        self.lbl_fokus_ablenkung.pack(fill=tk.X)
+
+        self.fokus_chart_rahmen = tk.Frame(tab)
+        self.fokus_chart_rahmen.pack(side=tk.TOP, fill=tk.X)
+
+        unten = tk.Frame(tab)
+        unten.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=5)
+        tk.Label(unten, text="Top programs during Productivity (select one to change its category):",
+                 font=("Helvetica", 9, "bold")).pack(anchor="w")
+        tabelle = tk.Frame(unten)
+        tabelle.pack(fill=tk.BOTH, expand=True)
+        self.fokus_tree = ttk.Treeview(tabelle, columns=("prog", "min", "kat"), show="headings", height=6)
+        for spalte, titel, breite in (("prog", "Program", 200), ("min", "Minutes", 70), ("kat", "Category", 110)):
+            self.fokus_tree.heading(spalte, text=titel)
+            self.fokus_tree.column(spalte, width=breite, anchor="w" if spalte == "prog" else "center")
+        for kat, farbe in fokus_analyse.FARBEN.items():
+            self.fokus_tree.tag_configure(kat, foreground=farbe if kat != fokus_analyse.NEUTRAL else "#666666")
+        sb = tk.Scrollbar(tabelle, command=self.fokus_tree.yview)
+        self.fokus_tree.configure(yscrollcommand=sb.set)
+        self.fokus_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        sb.pack(side=tk.RIGHT, fill=tk.Y)
+
+        knoepfe = tk.Frame(unten)
+        knoepfe.pack(fill=tk.X, pady=3)
+        tk.Button(knoepfe, text="Mark as Learning", font=("Helvetica", 8), fg=fokus_analyse.FARBEN[fokus_analyse.LERNEN],
+                  command=lambda: self._fokus_programm_einordnen(fokus_analyse.LERNEN)).pack(side=tk.LEFT, padx=2)
+        tk.Button(knoepfe, text="Mark as Distraction", font=("Helvetica", 8), fg=fokus_analyse.FARBEN[fokus_analyse.ABLENKUNG],
+                  command=lambda: self._fokus_programm_einordnen(fokus_analyse.ABLENKUNG)).pack(side=tk.LEFT, padx=2)
+        tk.Button(knoepfe, text="Mark as Neutral", font=("Helvetica", 8),
+                  command=lambda: self._fokus_programm_einordnen(fokus_analyse.NEUTRAL)).pack(side=tk.LEFT, padx=2)
+
+    def aktualisiere_fokus_tab(self):
+        lern = fokus_analyse.lade_stichwoerter(cm.DATEI_KAT_LERNEN)
+        ablenk = fokus_analyse.lade_stichwoerter(cm.DATEI_KAT_ABLENKUNG)
+        erg = fokus_analyse.analysiere_fokus(cm.DATEI_FENSTER, lern, ablenk,
+                                             self.ent_start_date.get().strip(), self.ent_end_date.get().strip())
+        m = erg["minuten"]
+        if sum(m.values()) == 0:
+            hinweis = "Turn on 'Window Activity' in Settings (Windows only)." if not self.einstellungen.get("aktivitaetentracker", True) \
+                else "Data appears after your next Productivity phase."
+            self.lbl_fokus_gesamt.config(text="No window data yet")
+            self.lbl_fokus_details.config(text=hinweis)
+        else:
+            self.lbl_fokus_gesamt.config(text=f"Focus share: {erg['fokus']:.0f}% of Productivity time in learning apps")
+            self.lbl_fokus_details.config(text=f"Learning {m[fokus_analyse.LERNEN]:.0f} min  |  Distraction {m[fokus_analyse.ABLENKUNG]:.0f} min"
+                                               f"  |  Neutral {m[fokus_analyse.NEUTRAL]:.0f} min  |  {len(erg['sessions'])} sessions")
+
+        for w in self.fokus_chart_rahmen.winfo_children():
+            w.destroy()
+        fig = fokus_analyse.erstelle_fokus_chart(erg)
+        c = FigureCanvasTkAgg(fig, master=self.fokus_chart_rahmen)
+        c.draw()
+        c.get_tk_widget().pack(fill=tk.X, padx=5, pady=5)
+
+        self.fokus_tree.delete(*self.fokus_tree.get_children())
+        for p in erg["top_programme"][:30]:
+            kat = p["kategorie"] + (" (mixed)" if p["gemischt"] else "")
+            self.fokus_tree.insert("", tk.END, values=(p["programm"], f"{p['minuten']:.1f}", kat), tags=(p["kategorie"],))
+
+        top = erg["top_ablenkung"][:3]
+        self.lbl_fokus_ablenkung.config(text=("Biggest distractions: " + "; ".join(
+            f"{a['titel'][:35]} ({a['minuten']:.0f} min)" for a in top)) if top else "")
+
+    def _fokus_programm_einordnen(self, ziel):
+        """Ordnet das markierte Programm (ganzer Programmname) direkt einer Kategorie zu."""
+        auswahl = self.fokus_tree.selection()
+        if not auswahl:
+            messagebox.showinfo("Focus", "Please select a program in the list first.")
+            return
+        prog = self.fokus_tree.item(auswahl[0], "values")[0]
+        for kat, datei in ((fokus_analyse.LERNEN, cm.DATEI_KAT_LERNEN), (fokus_analyse.ABLENKUNG, cm.DATEI_KAT_ABLENKUNG)):
+            woerter = [w for w in utils.lese_textdatei(datei) if w.lower() != prog.lower()]
+            if kat == ziel:
+                woerter.append(prog)
+            utils.schreibe_textdatei(datei, woerter)
+        self.aktualisiere_fokus_tab()
+        if ziel == fokus_analyse.NEUTRAL and fokus_analyse.kategorie(
+                prog, "", utils.lese_textdatei(cm.DATEI_KAT_LERNEN), utils.lese_textdatei(cm.DATEI_KAT_ABLENKUNG)) != fokus_analyse.NEUTRAL:
+            messagebox.showinfo("Focus", f"'{prog}' still matches another keyword. You can edit the keywords in "
+                                         "Settings > Focus: Window Categories.")
 
     def erstelle_kommentar_ui(self):
         for w in self.kommentar_frame.winfo_children(): w.destroy()
