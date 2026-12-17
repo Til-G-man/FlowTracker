@@ -8,6 +8,7 @@ import analytics
 import updater
 import plattform
 import webbrowser
+import sph_logo
 from tkinter import colorchooser
 import todo_manager as tm
 from sperr_melder import SperrMelder
@@ -30,6 +31,14 @@ ICON_FARBE_NEUTRAL = "#7A7A7A"    # grau (keine Session / andere Aktivität)
 PAUSEN_AKTIVITAETEN = ["break", "lunch"]
 
 KONTAKT_EMAIL = "ft@tilmangluecklich.de"
+
+# Student Project House der ETH Zürich (Makerspace, bei dem FlowTracker angemeldet ist)
+SPH_URL = "https://sph.ethz.ch/"
+SPH_FARBE = "#1F407A"  # ETH-Blau
+
+# Grenzen für die Pausenerinnerung (Minuten), die in der Session eingestellt werden kann
+PAUSE_MIN_MINUTEN = 1
+PAUSE_MAX_MINUTEN = 240
 
 # Was das Taskleisten-Icon tut, wenn es Zeit für eine Pause ist
 PAUSEN_ALARM_MODI = {"none": "Nothing", "blink": "Blink", "color": "Solid color"}
@@ -491,6 +500,9 @@ class FlowTrackerApp(TodoUIMixin):
         tk.Button(self.home_buttons_frame, text="⚙️ Settings", font=("Helvetica", 14), bg="lightgray", width=20, height=2,
                   command=lambda: self.zeige_frame(self.settings_frame)).pack(pady=10)
 
+        # Student Project House (ETH Zürich): kleines Abzeichen, Klick öffnet die SPH-Webseite
+        self.baue_sph_abzeichen(self.home_frame).pack(side=tk.BOTTOM, pady=(6, 0))
+
         # Kontakt für Feedback und Fragen (Klick öffnet das E-Mail-Programm)
         kontakt = tk.Frame(self.home_frame)
         kontakt.pack(side=tk.BOTTOM, pady=(10, 0))
@@ -510,6 +522,25 @@ class FlowTrackerApp(TodoUIMixin):
             command=self.update_starten
         )
         self.starte_update_pruefung()
+
+    def baue_sph_abzeichen(self, eltern):
+        """Kleines, klickbares Logo des Student Project House (öffnet die SPH-Webseite)."""
+        rahmen = tk.Frame(eltern, cursor="hand2")
+        tk.Label(rahmen, text="Supported by", font=("Helvetica", 8), fg="#666", cursor="hand2").pack(side=tk.LEFT, padx=(0, 6))
+        try:
+            self.sph_logo_bild = tk.PhotoImage(data=sph_logo.LOGO_PNG_BASE64)
+            tk.Label(rahmen, image=self.sph_logo_bild, cursor="hand2").pack(side=tk.LEFT)
+        except tk.TclError:
+            # Falls das Bild nicht geladen werden kann: Text statt Logo
+            tk.Label(rahmen, text="Student Project House · ETH Zürich", font=("Helvetica", 9, "bold"),
+                     fg=SPH_FARBE, cursor="hand2").pack(side=tk.LEFT)
+
+        def oeffnen(event=None):
+            webbrowser.open(SPH_URL)
+
+        for w in [rahmen] + list(rahmen.winfo_children()):
+            w.bind("<Button-1>", oeffnen)
+        return rahmen
 
     def erstelle_settings_ui(self):
         for w in self.settings_frame.winfo_children(): w.destroy()
@@ -693,6 +724,8 @@ class FlowTrackerApp(TodoUIMixin):
                 return
         self.einstellungen = neue_einstellungen
         cm.speichere_einstellungen(self.einstellungen)
+        if hasattr(self, "var_pause_min"):
+            self.var_pause_min.set(str(self.einstellungen["lern_erinnerung_minuten"]))
 
         # Taskleisten-Icon sofort an die neue Einstellung anpassen
         self._setze_alarm_farbe(self.einstellungen["pausen_alarm_farbe"])
@@ -792,6 +825,9 @@ class FlowTrackerApp(TodoUIMixin):
         tab_charts_outer = tk.Frame(analysis_nb)
         
         analysis_nb.add(tab_history, text="Summary & History")
+        tab_faecher = tk.Frame(analysis_nb)
+        analysis_nb.add(tab_faecher, text="Subjects")
+        self.erstelle_faecher_tab(tab_faecher)
         analysis_nb.add(tab_charts_outer, text="Performance Charts")
         tab_monat = tk.Frame(analysis_nb)
         analysis_nb.add(tab_monat, text="Monthly Trend")
@@ -867,6 +903,57 @@ class FlowTrackerApp(TodoUIMixin):
         btn_frame.pack(pady=2)
         tk.Button(btn_frame, text="🔄 Refresh", command=self.aktualisiere_analysen_anzeige, width=15, bg="lightyellow").pack()
 
+    # ---------- Lernzeit pro Fach ----------
+
+    def erstelle_faecher_tab(self, tab):
+        self.lbl_faecher_info = tk.Label(tab, text="", font=("Helvetica", 9), fg="#555", anchor="w", justify="left")
+        self.lbl_faecher_info.pack(fill=tk.X, padx=8, pady=(6, 2))
+
+        tabelle_rahmen = tk.Frame(tab)
+        tabelle_rahmen.pack(fill=tk.X, padx=8, pady=2)
+        spalten = ("fach", "zeit", "anteil", "score")
+        self.tree_faecher = ttk.Treeview(tabelle_rahmen, columns=spalten, show="headings", height=6)
+        for sp, titel, breite, ausr in [("fach", "Subject", 190, "w"), ("zeit", "Time", 90, "e"),
+                                        ("anteil", "Share", 70, "e"), ("score", "Avg score", 80, "e")]:
+            self.tree_faecher.heading(sp, text=titel)
+            self.tree_faecher.column(sp, width=breite, anchor=ausr, stretch=(sp == "fach"))
+        sb = tk.Scrollbar(tabelle_rahmen, orient="vertical", command=self.tree_faecher.yview)
+        self.tree_faecher.configure(yscrollcommand=sb.set)
+        self.tree_faecher.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        sb.pack(side=tk.RIGHT, fill=tk.Y)
+
+        self.faecher_chart_rahmen = tk.Frame(tab)
+        self.faecher_chart_rahmen.pack(fill=tk.BOTH, expand=True, padx=8, pady=(4, 0))
+
+    @staticmethod
+    def _formatiere_dauer(minuten):
+        minuten = int(round(minuten))
+        return f"{minuten // 60} h {minuten % 60:02d} min" if minuten >= 60 else f"{minuten} min"
+
+    def aktualisiere_faecher_tab(self, subject_details, total_prod):
+        if not hasattr(self, "tree_faecher"):
+            return
+        self.tree_faecher.delete(*self.tree_faecher.get_children())
+        sortiert = sorted(subject_details.items(), key=lambda kv: kv[1]["total_mins"], reverse=True)
+        for fach, d in sortiert:
+            score = f"{d['avg_score']:.1f}" if d["avg_score"] else "–"
+            self.tree_faecher.insert("", tk.END, values=(fach, self._formatiere_dauer(d["total_mins"]),
+                                                         f"{d['pct']:.0f} %", score))
+        if sortiert:
+            self.lbl_faecher_info.config(text=f"Focus time in this period: {self._formatiere_dauer(total_prod)} "
+                                              f"across {len(sortiert)} subject(s).")
+        else:
+            self.lbl_faecher_info.config(text="No focus time with a subject in this period yet.\n"
+                                              "Pick a subject when you save a Productivity phase.")
+
+        for w in self.faecher_chart_rahmen.winfo_children():
+            w.destroy()
+        if sortiert:
+            fig = analytics.generate_subject_chart(subject_details)
+            canvas_fig = FigureCanvasTkAgg(fig, master=self.faecher_chart_rahmen)
+            canvas_fig.draw()
+            canvas_fig.get_tk_widget().pack(expand=True, fill=tk.BOTH)
+
     def set_preset_today(self):
         today_str = datetime.now().strftime("%Y-%m-%d")
         self.ent_start_date.delete(0, tk.END)
@@ -939,6 +1026,7 @@ class FlowTrackerApp(TodoUIMixin):
             self.cbox_subject_stats.set('')
             
         self.on_subject_selected()
+        self.aktualisiere_faecher_tab(subject_details, total_prod)
             
         self.txt_analysis.config(state=tk.NORMAL)
         self.txt_analysis.delete("1.0", tk.END)
@@ -1105,6 +1193,20 @@ class FlowTrackerApp(TodoUIMixin):
         self.lbl_timer = tk.Label(self.haupt_frame, text="00:00", font=("Helvetica", 36 if kompakt else 48, "bold")); self.lbl_timer.pack(pady=0 if kompakt else 5)
         self.lbl_msg = tk.Label(self.haupt_frame, text="", fg="red"); self.lbl_msg.pack(pady=0 if kompakt else 2)
         
+        # Pausenerinnerung direkt in der Session ändern
+        pause_zeile = tk.Frame(self.haupt_frame); pause_zeile.pack(pady=(0, 2))
+        tk.Label(pause_zeile, text="⏰ Break reminder after", font=("Helvetica", 9), fg="#555").pack(side=tk.LEFT)
+        self.var_pause_min = tk.StringVar(value=str(self.einstellungen["lern_erinnerung_minuten"]))
+        spin = tk.Spinbox(pause_zeile, from_=PAUSE_MIN_MINUTEN, to=PAUSE_MAX_MINUTEN, increment=5, width=4,
+                          textvariable=self.var_pause_min, font=("Helvetica", 9), justify="center",
+                          command=self.pausen_timer_geaendert)
+        spin.pack(side=tk.LEFT, padx=4)
+        for taste in ("<Return>", "<KP_Enter>", "<FocusOut>"):
+            spin.bind(taste, lambda e: self.pausen_timer_geaendert())
+        tk.Label(pause_zeile, text="min", font=("Helvetica", 9), fg="#555").pack(side=tk.LEFT)
+        self.lbl_pause_rest = tk.Label(pause_zeile, text="", font=("Helvetica", 8), fg="gray")
+        self.lbl_pause_rest.pack(side=tk.LEFT, padx=(6, 0))
+
         bf = tk.Frame(self.haupt_frame); bf.pack(pady=2 if kompakt else 10)
         self.buttons = {}
         for i, akt in enumerate(utils.lese_textdatei(cm.DATEI_AKT_LISTE)):
@@ -1130,6 +1232,50 @@ class FlowTrackerApp(TodoUIMixin):
 
         # Todo-Liste zuletzt: füllt den restlichen Platz und scrollt bei Bedarf
         self.baue_session_todos(self.haupt_frame)
+
+    def pausen_timer_geaendert(self):
+        """Neue Minutenzahl für die Pausenerinnerung übernehmen (gilt sofort und wird gespeichert)."""
+        try:
+            neu = int(self.var_pause_min.get().strip())
+        except ValueError:
+            neu = None
+        if neu is None or not (PAUSE_MIN_MINUTEN <= neu <= PAUSE_MAX_MINUTEN):
+            self.var_pause_min.set(str(self.einstellungen["lern_erinnerung_minuten"]))
+            return
+        if neu == self.einstellungen["lern_erinnerung_minuten"]:
+            return
+        self.einstellungen["lern_erinnerung_minuten"] = neu
+        cm.speichere_einstellungen(self.einstellungen)
+
+        # Auch das Feld in den Einstellungen aktuell halten
+        feld = getattr(self, "setting_widgets", {}).get("lern_erinnerung_minuten")
+        if isinstance(feld, tk.Entry) and feld.winfo_exists():
+            feld.delete(0, tk.END)
+            feld.insert(0, str(neu))
+
+        # Wurde schon erinnert und liegt die neue Zeit noch in der Zukunft: erneut erinnern
+        if self.erinnerung_gesendet and self.timer_laeuft:
+            vergangen = (time.time() - self.aktivitaet_startzeit) / 60
+            if vergangen < neu:
+                self.erinnerung_gesendet = False
+                self.stoppe_pausen_alarm()
+                if self.lbl_msg.cget("text").startswith("⏰"):
+                    self.lbl_msg.config(text="")
+        self._zeige_pausen_rest()
+
+    def _zeige_pausen_rest(self):
+        """Zeigt neben dem Pausen-Timer, wie lange es noch bis zur Erinnerung dauert."""
+        lbl = getattr(self, "lbl_pause_rest", None)
+        if not lbl or not lbl.winfo_exists():
+            return
+        if not (self.timer_laeuft and self.aktuelle_aktivitaet and "productivity" in self.aktuelle_aktivitaet.lower()):
+            lbl.config(text="")
+            return
+        if not self.einstellungen.get("pausenbenachrichtigung", True):
+            lbl.config(text="(notifications off)")
+            return
+        rest = self.einstellungen["lern_erinnerung_minuten"] * 60 - int(time.time() - self.aktivitaet_startzeit)
+        lbl.config(text=f"(in {rest // 60}:{rest % 60:02d})" if rest > 0 else "")
 
     def logge_event(self):
         event_name = self.cbox_events.get().strip()
@@ -1271,6 +1417,7 @@ class FlowTrackerApp(TodoUIMixin):
                     self.starte_pausen_alarm()
                     plattform.benachrichtigung("Flow Tracker", "Time for a break!")
                 self.erinnerung_gesendet = True
+            self._zeige_pausen_rest()
                 
             if self.einstellungen.get("aktivitaetentracker", True) and not self.ist_gesperrt and plattform.IST_WINDOWS:
                 p, t = utils.hole_aktives_fenster_info()

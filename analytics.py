@@ -304,6 +304,33 @@ def generate_charts(datei_kommentare, datei_aktivitaeten, start_date="", end_dat
 
     return fig
 
+def generate_subject_chart(subject_details, max_faecher=12):
+    """Waagrechtes Balkendiagramm: Lernzeit (Stunden) pro Fach, größtes Fach oben."""
+    sortiert = sorted(subject_details.items(), key=lambda kv: kv[1]["total_mins"], reverse=True)
+    if len(sortiert) > max_faecher:
+        rest = sum(d["total_mins"] for _, d in sortiert[max_faecher - 1:])
+        sortiert = sortiert[:max_faecher - 1] + [("Other", {"total_mins": rest})]
+    namen = [n if len(n) <= 22 else n[:21] + "…" for n, _ in sortiert][::-1]
+    stunden = [d["total_mins"] / 60 for _, d in sortiert][::-1]
+
+    fig = Figure(figsize=(5, max(1.6, 0.42 * len(namen) + 0.9)), dpi=100)
+    ax = fig.add_subplot(111)
+    balken = ax.barh(namen, stunden, color="tab:blue", height=0.6)
+    for b, h in zip(balken, stunden):
+        text = f"{h:.1f} h" if h >= 1 else f"{h * 60:.0f} min"
+        ax.text(b.get_width(), b.get_y() + b.get_height() / 2, " " + text, va="center", fontsize=8)
+    ax.set_title("Study time per subject", fontsize=10)
+    ax.set_xlabel("Hours", fontsize=8)
+    ax.tick_params(axis="y", labelsize=8)
+    ax.tick_params(axis="x", labelsize=8)
+    ax.set_xlim(0, max(stunden) * 1.25 if stunden and max(stunden) > 0 else 1)
+    for seite in ("top", "right"):
+        ax.spines[seite].set_visible(False)
+    ax.grid(True, axis="x", linestyle="--", alpha=0.4)
+    fig.tight_layout()
+    return fig
+
+
 def get_monatsverlauf(datei_kommentare, datei_aktivitaeten, start, ende):
     """Konzentration (gewichteter Ø-Score) und Fokuszeit pro Tag von 'start' bis 'ende' (date-Objekte, inklusive).
 
